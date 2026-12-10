@@ -8,3 +8,7 @@ frontend/generated/
 .DS_Store
 .idea/
 *.iml
+!mvnw
+!mvnw.cmd
+!.mvn/wrapper/maven-wrapper.properties
+!.mvn/wrapper/maven-wrapper.jar
