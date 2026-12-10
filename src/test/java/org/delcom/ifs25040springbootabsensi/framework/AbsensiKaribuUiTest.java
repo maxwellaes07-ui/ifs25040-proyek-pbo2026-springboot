@@ -1,0 +1,58 @@
+package org.delcom.ifs25040springbootabsensi.framework;
+
+import com.github.mvysny.kaributesting.v10.MockVaadin;
+import com.github.mvysny.kaributesting.v10.Routes;
+import com.vaadin.flow.component.UI;
+import com.vaadin.flow.component.button.Button;
+import com.vaadin.flow.component.textfield.PasswordField;
+import com.vaadin.flow.component.textfield.TextField;
+import org.delcom.ifs25040springbootabsensi.framework.auth.SessionManager;
+import org.delcom.ifs25040springbootabsensi.framework.view.DashboardView;
+import org.delcom.ifs25040springbootabsensi.framework.view.LoginView;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.context.ApplicationContext;
+import org.springframework.test.context.ActiveProfiles;
+
+import static com.github.mvysny.kaributesting.v10.LocatorJ.*;
+import static org.junit.jupiter.api.Assertions.*;
+
+@SpringBootTest
+@ActiveProfiles("test")
+class AbsensiKaribuUiTest {
+
+    @Autowired
+    private ApplicationContext ctx;
+
+    @BeforeEach
+    void setupVaadin() {
+        Routes routes = new Routes().autoDiscoverViews("org.delcom.ifs25040springbootabsensi.framework.view");
+        MockVaadin.setup(routes, () -> new com.vaadin.flow.spring.SpringServlet(ctx, true));
+    }
+
+    @AfterEach
+    void tearDownVaadin() {
+        SessionManager.logout();
+        MockVaadin.tearDown();
+    }
+
+    @Test
+    void testUnauthenticatedRedirectAndLoginFlow() {
+        // Navigating to / without login must forward to /login
+        UI.getCurrent().navigate("");
+        assertNotNull(_get(LoginView.class));
+
+        // Fill login form using official IDs
+        _setValue(_get(TextField.class, spec -> spec.withId("login-username")), "admin");
+        _setValue(_get(PasswordField.class, spec -> spec.withId("login-password")), "admin12345");
+        _click(_get(Button.class, spec -> spec.withId("login-submit")));
+
+        // Verify redirected to DashboardView
+        assertTrue(SessionManager.isLoggedIn());
+        assertTrue(SessionManager.isAdmin());
+        assertNotNull(_get(DashboardView.class));
+    }
+}

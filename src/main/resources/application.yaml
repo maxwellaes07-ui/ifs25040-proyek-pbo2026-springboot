@@ -1,0 +1,18 @@
+server:
+  port: ${APP_PORT:8080}
+
+spring:
+  application:
+    name: ifs25040-proyek-pbo2026-springboot-absensi
+  datasource:
+    url: jdbc:postgresql://${DB_HOST:localhost}:${DB_PORT:5432}/${DB_NAME:proyek_pbo2026_absensi}
+    username: ${DB_USER:postgres}
+    password: ${DB_PASSWORD:postgres}
+    driver-class-name: org.postgresql.Driver
+  servlet:
+    multipart:
+      max-file-size: 5MB
+      max-request-size: 10MB
+
+vaadin:
+  launch-browser: false

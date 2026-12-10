@@ -1,0 +1,177 @@
+package org.delcom.ifs25040springbootabsensi.adapter;
+
+import com.fasterxml.jackson.databind.ObjectMapper;
+import org.delcom.ifs25040springbootabsensi.adapter.ai.OpenAiAbsensiAdapter;
+import org.delcom.ifs25040springbootabsensi.adapter.repository.JdbcAttendanceRecordRepository;
+import org.delcom.ifs25040springbootabsensi.adapter.repository.JdbcClassSessionRepository;
+import org.delcom.ifs25040springbootabsensi.adapter.repository.JdbcUserRepository;
+import org.delcom.ifs25040springbootabsensi.adapter.storage.BCryptPasswordHasher;
+import org.delcom.ifs25040springbootabsensi.adapter.storage.LocalFileStorage;
+import org.delcom.ifs25040springbootabsensi.config.DatabaseInitializer;
+import org.delcom.ifs25040springbootabsensi.config.DotenvLoader;
+import org.delcom.ifs25040springbootabsensi.domain.entity.*;
+import org.delcom.ifs25040springbootabsensi.domain.exception.DomainException;
+import org.delcom.ifs25040springbootabsensi.usecase.AbsensiUseCase;
+import org.delcom.ifs25040springbootabsensi.usecase.AuthUseCase;
+import org.delcom.ifs25040springbootabsensi.usecase.SeedDataUseCase;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.jdbc.datasource.DriverManagerDataSource;
+
+import java.io.ByteArrayInputStream;
+import java.io.IOException;
+import java.io.InputStream;
+import java.net.http.HttpClient;
+import java.net.http.HttpRequest;
+import java.net.http.HttpResponse;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.time.LocalDate;
+import java.time.LocalDateTime;
+import java.util.List;
+
+import static org.junit.jupiter.api.Assertions.*;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
+
+class AdapterAndJdbcIntegrationTest {
+
+    private JdbcTemplate jdbcTemplate;
+    private JdbcUserRepository userRepo;
+    private JdbcClassSessionRepository sessionRepo;
+    private JdbcAttendanceRecordRepository recordRepo;
+
+    @BeforeEach
+    void setUp() {
+        DriverManagerDataSource ds = new DriverManagerDataSource();
+        ds.setDriverClassName("org.h2.Driver");
+        ds.setUrl("jdbc:h2:mem:db_" + System.nanoTime() + ";MODE=PostgreSQL;DATABASE_TO_LOWER=TRUE;DB_CLOSE_DELAY=-1");
+        ds.setUsername("sa");
+        ds.setPassword("");
+
+        jdbcTemplate = new JdbcTemplate(ds);
+        DatabaseInitializer.initSchema(jdbcTemplate);
+        userRepo = new JdbcUserRepository(jdbcTemplate);
+        sessionRepo = new JdbcClassSessionRepository(jdbcTemplate);
+        recordRepo = new JdbcAttendanceRecordRepository(jdbcTemplate);
+    }
+
+    @Test
+    void testJdbcRepositoriesAndSeedData() {
+        AuthUseCase auth = new AuthUseCase(userRepo, new BCryptPasswordHasher());
+        OpenAiAbsensiAdapter ai = new OpenAiAbsensiAdapter("http://localhost", "", "gpt-4o-mini");
+        AbsensiUseCase absensi = new AbsensiUseCase(sessionRepo, recordRepo, userRepo, ai);
+        SeedDataUseCase seeder = new SeedDataUseCase(auth, absensi, userRepo, sessionRepo, recordRepo);
+
+        seeder.seedIfEmpty("admin", "Dosen PBO", "admin12345");
+        // Idempotent second call
+        seeder.seedIfEmpty("admin", "Dosen PBO", "admin12345");
+
+        assertEquals(57, userRepo.findAll().size());
+        assertEquals(4, sessionRepo.findAll().size());
+        assertEquals(224, recordRepo.findAll().size());
+
+        User u = userRepo.findByUsername("11s25040").orElseThrow();
+        assertTrue(userRepo.findById(u.getId()).isPresent());
+        userRepo.updateProfile(u.getId(), "Maxwell A. E. Simbolon", "11S25040", u.getPasswordHash(), "/uploads/u.png");
+        assertEquals("Maxwell A. E. Simbolon", userRepo.findById(u.getId()).orElseThrow().getFullName());
+
+        ClassSession s = sessionRepo.findAll().get(0);
+        s.setMeetingTitle("Updated Title");
+        sessionRepo.update(s);
+        assertEquals("Updated Title", sessionRepo.findById(s.getId()).orElseThrow().getMeetingTitle());
+
+        List<AttendanceRecord> userRecs = recordRepo.findByUserId(u.getId());
+        assertEquals(4, userRecs.size());
+        AttendanceRecord firstRec = userRecs.get(0);
+        assertTrue(recordRepo.findById(firstRec.getId()).isPresent());
+        firstRec.setStatus(AttendanceStatus.HADIR);
+        firstRec.setNote("Verified");
+        recordRepo.save(firstRec);
+        assertEquals("Verified", recordRepo.findById(firstRec.getId()).orElseThrow().getNote());
+
+        recordRepo.deleteById(firstRec.getId());
+        assertTrue(recordRepo.findById(firstRec.getId()).isEmpty());
+
+        sessionRepo.deleteById(s.getId());
+        assertTrue(sessionRepo.findById(s.getId()).isEmpty());
+
+        userRepo.deleteById(u.getId());
+        assertTrue(userRepo.findById(u.getId()).isEmpty());
+    }
+
+    @Test
+    void testLocalFileStorageAndDotenv(@TempDir Path tempDir) throws Exception {
+        LocalFileStorage storage = new LocalFileStorage(tempDir.resolve("uploads").toString());
+        String stored1 = storage.store(new ByteArrayInputStream("abc".getBytes(StandardCharsets.UTF_8)), "bukti.png");
+        String stored2 = storage.store(new ByteArrayInputStream("abc".getBytes(StandardCharsets.UTF_8)), "noext");
+        String stored3 = storage.store(new ByteArrayInputStream("abc".getBytes(StandardCharsets.UTF_8)), null);
+        assertTrue(stored1.endsWith(".png"));
+        assertTrue(stored2.startsWith("/uploads/"));
+        assertTrue(stored3.startsWith("/uploads/"));
+
+        InputStream brokenStream = new InputStream() {
+            @Override
+            public int read() throws IOException {
+                throw new IOException("disk full");
+            }
+        };
+        assertThrows(DomainException.class, () -> storage.store(brokenStream, "fail.png"));
+
+        Path blockingFile = tempDir.resolve("not_a_dir");
+        Files.writeString(blockingFile, "x");
+        assertThrows(DomainException.class, () -> new LocalFileStorage(blockingFile.toString()));
+
+        // DotenvLoader coverage
+        DotenvLoader.loadIfPresent(null);
+        DotenvLoader.loadIfPresent(tempDir.resolve("missing.env"));
+        Path envFile = tempDir.resolve(".env");
+        Files.writeString(envFile, "# comment\nINVALID_LINE\nTEST_CUSTOM_KEY=\"hello_world\"\nTEST_SINGLE='single'\n");
+        DotenvLoader.loadIfPresent(envFile);
+        assertEquals("hello_world", System.getProperty("TEST_CUSTOM_KEY"));
+        assertEquals("single", System.getProperty("TEST_SINGLE"));
+        System.clearProperty("TEST_CUSTOM_KEY");
+        System.clearProperty("TEST_SINGLE");
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    void testOpenAiAdapterSuccessErrorAndFallback() throws Exception {
+        HttpClient mockClient = mock(HttpClient.class);
+        HttpResponse<String> okResponse = mock(HttpResponse.class);
+        when(okResponse.statusCode()).thenReturn(200);
+        when(okResponse.body()).thenReturn("""
+                {
+                  "choices": [{
+                    "message": {
+                      "content": "```json\n[{\"courseName\":\"PBO\",\"meetingTitle\":\"M9\",\"topic\":\"Testing\",\"targetAttendance\":55,\"reason\":\"AI\"}]\n```"
+                    }
+                  }]
+                }
+                """);
+        when(mockClient.send(any(HttpRequest.class), any(HttpResponse.BodyHandler.class))).thenReturn(okResponse);
+
+        OpenAiAbsensiAdapter adapter = new OpenAiAbsensiAdapter("https://api.openai.com/v1/chat/completions", "sk-test", "gpt-4o-mini", mockClient, new ObjectMapper());
+        List<AiSessionSuggestion> res = adapter.suggestSessions("Buatkan sesi testing");
+        assertEquals(1, res.size());
+        assertEquals("M9", res.get(0).meetingTitle());
+
+        // Non-200 fallback
+        when(okResponse.statusCode()).thenReturn(500);
+        List<AiSessionSuggestion> fallback500 = adapter.suggestSessions("Prompt panjang lebih dari empat puluh lima karakter untuk uji potong string");
+        assertEquals(2, fallback500.size());
+
+        // Exception fallback
+        when(mockClient.send(any(HttpRequest.class), any(HttpResponse.BodyHandler.class))).thenThrow(new IOException("timeout"));
+        List<AiSessionSuggestion> fallbackErr = adapter.suggestSessions("Short");
+        assertEquals(2, fallbackErr.size());
+
+        // Null apiKey fallback
+        OpenAiAbsensiAdapter noKeyAdapter = new OpenAiAbsensiAdapter("https://api.openai.com/v1/chat/completions", null, "gpt-4o-mini");
+        assertEquals(2, noKeyAdapter.suggestSessions("Test").size());
+    }
+}

@@ -1,0 +1,10 @@
+target/
+.env
+uploads/
+node_modules/
+frontend/generated/
+.vaadin/
+*.log
+.DS_Store
+.idea/
+*.iml
