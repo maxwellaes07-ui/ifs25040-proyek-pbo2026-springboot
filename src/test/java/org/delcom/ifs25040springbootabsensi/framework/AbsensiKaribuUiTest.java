@@ -3,6 +3,7 @@ package org.delcom.ifs25040springbootabsensi.framework;
 import com.github.mvysny.kaributesting.v10.MockVaadin;
 import com.github.mvysny.kaributesting.v10.Routes;
 import com.vaadin.flow.component.UI;
+import com.vaadin.flow.server.VaadinService;
 import com.vaadin.flow.component.button.Button;
 import com.vaadin.flow.component.textfield.PasswordField;
 import com.vaadin.flow.component.textfield.TextField;
@@ -30,7 +31,8 @@ class AbsensiKaribuUiTest {
     @BeforeEach
     void setupVaadin() {
         Routes routes = new Routes().autoDiscoverViews("org.delcom.ifs25040springbootabsensi.framework.view");
-        MockVaadin.setup(routes, () -> new com.vaadin.flow.spring.SpringServlet(ctx, true));
+        MockVaadin.setup(UI::new, new com.vaadin.flow.spring.SpringServlet(ctx, true));
+        routes.register(VaadinService.getCurrent().getContext());
     }
 
     @AfterEach

@@ -168,6 +168,9 @@ class AuthAndAbsensiUseCaseTest {
         authUseCase.seedRootAdmin("admin", "Dosen", "admin12345");
         assertEquals(2, authUseCase.getAllUsers().size());
 
+        User blankNimUser = authUseCase.register("blank-nim", " ", "Blank NIM", "password123", Role.USER);
+        assertEquals("-", blankNimUser.getNim());
+
         assertThrows(EntityNotFoundException.class, () -> authUseCase.updateProfile(999, "A", "1", null, null));
         assertThrows(ValidationException.class, () -> authUseCase.updateProfile(registered.getId(), "", "1", null, null));
         assertThrows(ValidationException.class, () -> authUseCase.updateProfile(registered.getId(), null, "1", null, null));
@@ -179,6 +182,9 @@ class AuthAndAbsensiUseCaseTest {
 
         User updatedNoPass = authUseCase.updateProfile(registered.getId(), "Maxwell Keep", "", "", "");
         assertEquals("11S25040", updatedNoPass.getNim());
+        User updatedWithNulls = authUseCase.updateProfile(registered.getId(), "Maxwell Nulls", null, null, null);
+        assertEquals("11S25040", updatedWithNulls.getNim());
+        assertEquals("/uploads/pic.png", updatedWithNulls.getPhotoPath());
     }
 
     @Test
@@ -200,11 +206,14 @@ class AuthAndAbsensiUseCaseTest {
         assertEquals(1, absensiUseCase.listSessions("clean", Boolean.TRUE, false).size());
         assertEquals(1, absensiUseCase.listSessions("pertemuan 2", Boolean.FALSE, true).size());
         assertEquals(1, absensiUseCase.listSessions("basis", null, true).size());
+        assertTrue(absensiUseCase.listSessions("not-found", null, true).isEmpty());
+        assertTrue(absensiUseCase.listSessions("clean", Boolean.FALSE, false).isEmpty());
 
         assertThrows(EntityNotFoundException.class, () -> absensiUseCase.updateSession(999, "A", "B", "C", LocalDate.now(), 1, true, null));
         ClassSession updatedS2 = absensiUseCase.updateSession(s2.getId(), "Basis Data", "Pertemuan 2 Rev", "T-SQL", null, 1, false, "/uploads/new.png");
         assertEquals("Pertemuan 2 Rev", updatedS2.getMeetingTitle());
         absensiUseCase.updateSession(s2.getId(), "Basis Data", "Pertemuan 2 Rev", "T-SQL", LocalDate.now(), 1, false, "");
+        absensiUseCase.updateSession(s2.getId(), "Basis Data", "Pertemuan 2 Rev", "T-SQL", null, 1, false, null);
 
         assertThrows(EntityNotFoundException.class, () -> absensiUseCase.submitAttendance(999, mhs.getId(), AttendanceStatus.HADIR, "", null, false));
         assertThrows(ValidationException.class, () -> absensiUseCase.submitAttendance(s2.getId(), mhs.getId(), AttendanceStatus.HADIR, "", null, false));
@@ -221,10 +230,13 @@ class AuthAndAbsensiUseCaseTest {
         assertEquals(1, absensiUseCase.getRecordsByUser(mhs.getId()).size());
         assertEquals(1, absensiUseCase.getRecordsBySession(s1.getId()).size());
 
+        AttendanceRecord closedSessionRecord = absensiUseCase.submitAttendance(
+                s2.getId(), mhs.getId(), AttendanceStatus.HADIR, "Hadir", null, true);
         AttendanceSummary summary = absensiUseCase.getSummary();
         assertEquals(2, summary.totalSessions());
         assertEquals(1, summary.openSessions());
-        assertEquals(2, summary.lowAttendanceSessions());
+        assertEquals(2, summary.totalRecords());
+        assertEquals(1, summary.lowAttendanceSessions());
 
         assertEquals("DIBUKA", presenter.formatSessionStatus(s1));
         assertEquals("DITUTUP", presenter.formatSessionStatus(s2));
@@ -247,6 +259,7 @@ class AuthAndAbsensiUseCaseTest {
 
         assertThrows(EntityNotFoundException.class, () -> absensiUseCase.deleteRecord(999));
         absensiUseCase.deleteRecord(rec.getId());
+        absensiUseCase.deleteRecord(closedSessionRecord.getId());
         assertEquals(0, absensiUseCase.getAllRecords().size());
 
         assertThrows(EntityNotFoundException.class, () -> absensiUseCase.deleteSession(999));

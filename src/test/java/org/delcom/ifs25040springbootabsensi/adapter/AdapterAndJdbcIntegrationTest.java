@@ -11,6 +11,9 @@ import org.delcom.ifs25040springbootabsensi.config.DatabaseInitializer;
 import org.delcom.ifs25040springbootabsensi.config.DotenvLoader;
 import org.delcom.ifs25040springbootabsensi.domain.entity.*;
 import org.delcom.ifs25040springbootabsensi.domain.exception.DomainException;
+import org.delcom.ifs25040springbootabsensi.domain.repository.IAttendanceRecordRepository;
+import org.delcom.ifs25040springbootabsensi.domain.repository.IClassSessionRepository;
+import org.delcom.ifs25040springbootabsensi.domain.repository.IUserRepository;
 import org.delcom.ifs25040springbootabsensi.usecase.AbsensiUseCase;
 import org.delcom.ifs25040springbootabsensi.usecase.AuthUseCase;
 import org.delcom.ifs25040springbootabsensi.usecase.SeedDataUseCase;
@@ -31,11 +34,18 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.concurrent.atomic.AtomicInteger;
 
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 class AdapterAndJdbcIntegrationTest {
@@ -54,6 +64,7 @@ class AdapterAndJdbcIntegrationTest {
         ds.setPassword("");
 
         jdbcTemplate = new JdbcTemplate(ds);
+        new DatabaseInitializer();
         DatabaseInitializer.initSchema(jdbcTemplate);
         userRepo = new JdbcUserRepository(jdbcTemplate);
         sessionRepo = new JdbcClassSessionRepository(jdbcTemplate);
@@ -130,12 +141,35 @@ class AdapterAndJdbcIntegrationTest {
         DotenvLoader.loadIfPresent(null);
         DotenvLoader.loadIfPresent(tempDir.resolve("missing.env"));
         Path envFile = tempDir.resolve(".env");
-        Files.writeString(envFile, "# comment\nINVALID_LINE\nTEST_CUSTOM_KEY=\"hello_world\"\nTEST_SINGLE='single'\n");
+        System.setProperty("TEST_PRESET", "keep");
+        Files.writeString(envFile, "\n# comment\nINVALID_LINE\n"
+                + "TEST_CUSTOM_KEY=\"hello_world\"\nTEST_SINGLE='single'\n"
+                + "TEST_UNQUOTED=plain\nTEST_UNCLOSED=\"leading\nTEST_ENDING=trailing\"\n"
+                + "TEST_SINGLE_UNCLOSED='leading\nTEST_PRESET=replace\n");
         DotenvLoader.loadIfPresent(envFile);
         assertEquals("hello_world", System.getProperty("TEST_CUSTOM_KEY"));
         assertEquals("single", System.getProperty("TEST_SINGLE"));
+        assertEquals("plain", System.getProperty("TEST_UNQUOTED"));
+        assertEquals("\"leading", System.getProperty("TEST_UNCLOSED"));
+        assertEquals("trailing\"", System.getProperty("TEST_ENDING"));
+        assertEquals("'leading", System.getProperty("TEST_SINGLE_UNCLOSED"));
+        assertEquals("keep", System.getProperty("TEST_PRESET"));
+        String environmentKey = System.getenv().keySet().stream()
+                .filter(key -> System.getProperty(key) == null)
+                .findFirst()
+                .orElseThrow();
+        Files.writeString(envFile, environmentKey + "=should-not-override");
+        DotenvLoader.loadIfPresent(envFile);
+        assertNull(System.getProperty(environmentKey));
+        new DotenvLoader();
+        assertDoesNotThrow(() -> DotenvLoader.loadIfPresent(tempDir));
         System.clearProperty("TEST_CUSTOM_KEY");
         System.clearProperty("TEST_SINGLE");
+        System.clearProperty("TEST_UNQUOTED");
+        System.clearProperty("TEST_UNCLOSED");
+        System.clearProperty("TEST_ENDING");
+        System.clearProperty("TEST_SINGLE_UNCLOSED");
+        System.clearProperty("TEST_PRESET");
     }
 
     @Test
@@ -144,15 +178,15 @@ class AdapterAndJdbcIntegrationTest {
         HttpClient mockClient = mock(HttpClient.class);
         HttpResponse<String> okResponse = mock(HttpResponse.class);
         when(okResponse.statusCode()).thenReturn(200);
-        when(okResponse.body()).thenReturn("""
-                {
-                  "choices": [{
-                    "message": {
-                      "content": "```json\n[{\"courseName\":\"PBO\",\"meetingTitle\":\"M9\",\"topic\":\"Testing\",\"targetAttendance\":55,\"reason\":\"AI\"}]\n```"
-                    }
-                  }]
-                }
-                """);
+        String aiContent = """
+                [{"courseName":"PBO","meetingTitle":"M9","topic":"Testing","targetAttendance":55,"reason":"AI"}]
+                """.trim();
+        String responseBody = new ObjectMapper().writeValueAsString(Map.of(
+                "choices", List.of(Map.of(
+                        "message", Map.of("content", "```json\n" + aiContent + "\n```")
+                ))
+        ));
+        when(okResponse.body()).thenReturn(responseBody);
         when(mockClient.send(any(HttpRequest.class), any(HttpResponse.BodyHandler.class))).thenReturn(okResponse);
 
         OpenAiAbsensiAdapter adapter = new OpenAiAbsensiAdapter("https://api.openai.com/v1/chat/completions", "sk-test", "gpt-4o-mini", mockClient, new ObjectMapper());
@@ -173,5 +207,40 @@ class AdapterAndJdbcIntegrationTest {
         // Null apiKey fallback
         OpenAiAbsensiAdapter noKeyAdapter = new OpenAiAbsensiAdapter("https://api.openai.com/v1/chat/completions", null, "gpt-4o-mini");
         assertEquals(2, noKeyAdapter.suggestSessions("Test").size());
+        OpenAiAbsensiAdapter blankKeyAdapter = new OpenAiAbsensiAdapter("https://api.openai.com/v1/chat/completions", "", "gpt-4o-mini");
+        assertEquals(2, blankKeyAdapter.suggestSessions("Test").size());
+    }
+
+    @Test
+    void testSeedSkipsExistingAttendanceRecords() {
+        IUserRepository users = mock(IUserRepository.class);
+        IClassSessionRepository sessions = mock(IClassSessionRepository.class);
+        IAttendanceRecordRepository records = mock(IAttendanceRecordRepository.class);
+        User admin = new User(1, "admin", "-", "hash", "Admin", Role.ADMIN, null);
+        when(users.findByUsername(any(String.class))).thenReturn(Optional.of(admin));
+        when(users.findById(any(Integer.class))).thenReturn(Optional.of(admin));
+        when(sessions.findAll()).thenReturn(List.of());
+
+        Map<Integer, ClassSession> sessionStore = new HashMap<>();
+        AtomicInteger sessionId = new AtomicInteger(1);
+        when(sessions.save(any(ClassSession.class))).thenAnswer(invocation -> {
+            ClassSession session = invocation.getArgument(0);
+            session.setId(sessionId.getAndIncrement());
+            sessionStore.put(session.getId(), session);
+            return session;
+        });
+        when(sessions.findById(any(Integer.class))).thenAnswer(invocation ->
+                Optional.ofNullable(sessionStore.get(invocation.getArgument(0))));
+        when(records.findBySessionAndUser(any(Integer.class), any(Integer.class)))
+                .thenReturn(Optional.of(new AttendanceRecord(1, 1, 1, AttendanceStatus.HADIR, "", null, LocalDateTime.now())));
+
+        AuthUseCase auth = new AuthUseCase(users, new BCryptPasswordHasher());
+        AbsensiUseCase absensi = new AbsensiUseCase(sessions, records, users, prompt -> List.of());
+        SeedDataUseCase seedData = new SeedDataUseCase(auth, absensi, users, sessions, records);
+        seedData.seedIfEmpty("admin", "Admin", "admin12345");
+
+        verify(records, times(SeedDataUseCase.IF25_STUDENTS.length * 4))
+                .findBySessionAndUser(any(Integer.class), any(Integer.class));
+        verify(records, never()).save(any(AttendanceRecord.class));
     }
 }

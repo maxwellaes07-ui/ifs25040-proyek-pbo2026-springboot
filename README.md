@@ -23,3 +23,22 @@ Proyek Akhir Pemrograman Berorientasi Objek (PBO) 2026 — Institut Teknologi De
 cp .env.example .env
 ./mvnw spring-boot:run
 ```
+
+## Build & Deploy
+
+Jalankan build production dengan Java 25:
+
+```bash
+./mvnw -B clean verify -Pproduction
+```
+
+JAR deploy tersedia di `target/ifs25040-proyek-pbo2026-springboot-absensi-1.0.0-SNAPSHOT.jar`.
+Pipeline Jenkins memakai pola nama `*-SNAPSHOT.jar`, lalu menerbitkan artefak tersebut untuk proses deploy.
+
+Atur environment variables berikut pada platform deploy (jangan memakai kredensial contoh untuk production):
+
+- `APP_PORT`
+- `DB_HOST`, `DB_PORT`, `DB_NAME`, `DB_USER`, `DB_PASSWORD`
+- `ROOT_USERNAME`, `ROOT_NAME`, `ROOT_PASSWORD`
+- `UPLOAD_DIR` (gunakan penyimpanan persisten agar file unggahan tidak hilang saat restart)
+- `OPENAI_ENDPOINT`, `OPENAI_KEY`, `OPENAI_MODEL` (opsional)
