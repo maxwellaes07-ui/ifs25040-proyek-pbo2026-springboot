@@ -30,7 +30,7 @@ class AbsensiKaribuUiTest {
     @BeforeEach
     void setupVaadin() {
         Routes routes = new Routes().autoDiscoverViews("org.delcom.ifs25040springbootabsensi.framework.view");
-        MockVaadin.setup(routes, () -> new com.vaadin.flow.spring.SpringServlet(ctx, true));
+        MockVaadin.setup(com.vaadin.flow.component.UI::new, new com.github.mvysny.kaributesting.v10.spring.MockSpringServlet(routes, ctx, com.vaadin.flow.component.UI::new));
     }
 
     @AfterEach
