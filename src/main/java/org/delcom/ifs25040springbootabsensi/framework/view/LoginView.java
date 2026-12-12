@@ -63,9 +63,9 @@ public class LoginView extends VerticalLayout {
         submitButton.setId("login-submit");
         submitButton.addThemeVariants(ButtonVariant.LUMO_PRIMARY);
         submitButton.setWidthFull();
-
         usernameField.addKeyPressListener(Key.ENTER, event -> submitButton.click());
         passwordField.addKeyPressListener(Key.ENTER, event -> submitButton.click());
+        submitButton.addClickShortcut(Key.ENTER);
 
         Span hint = new Span("Akun Dosen: admin / admin12345 • Mahasiswa IF25: <nim> / mhs12345");
         hint.getStyle().set("font-size", "0.8rem").set("color", "#64748b");
