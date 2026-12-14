@@ -11,6 +11,7 @@ import com.vaadin.flow.component.textfield.TextField;
 import org.delcom.ifs25040springbootabsensi.framework.auth.SessionManager;
 import org.delcom.ifs25040springbootabsensi.framework.view.DashboardView;
 import org.delcom.ifs25040springbootabsensi.framework.view.LoginView;
+import org.delcom.ifs25040springbootabsensi.framework.view.ProfileView;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -48,6 +49,10 @@ class AbsensiKaribuUiTest {
         UI.getCurrent().navigate("");
         assertNotNull(_get(LoginView.class));
 
+        // Direct access to /profile must redirect to login when unauthenticated.
+        UI.getCurrent().navigate(ProfileView.ROUTE_PATH);
+        assertNotNull(_get(LoginView.class));
+
         // Fill login form using official IDs
         _setValue(_get(TextField.class, spec -> spec.withId("login-username")), "admin");
         PasswordField passwordField = _get(PasswordField.class, spec -> spec.withId("login-password"));
@@ -58,5 +63,9 @@ class AbsensiKaribuUiTest {
         assertTrue(SessionManager.isLoggedIn());
         assertTrue(SessionManager.isAdmin());
         assertNotNull(_get(DashboardView.class));
+
+        // The explicit /profile path must resolve after authentication.
+        UI.getCurrent().navigate(ProfileView.ROUTE_PATH);
+        assertNotNull(_get(ProfileView.class));
     }
 }

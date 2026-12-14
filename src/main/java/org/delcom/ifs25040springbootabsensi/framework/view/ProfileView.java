@@ -21,9 +21,10 @@ import org.delcom.ifs25040springbootabsensi.usecase.AuthUseCase;
 
 import java.util.concurrent.atomic.AtomicReference;
 
-@Route(value = "profile", layout = MainLayout.class)
+@Route(value = ProfileView.ROUTE_PATH, layout = MainLayout.class)
 @PageTitle("Profil Pengguna | Absensi PBO")
 public class ProfileView extends VerticalLayout {
+    public static final String ROUTE_PATH = "profile";
 
     public ProfileView(AuthUseCase authUseCase, IFileStorage fileStorage) {
         setPadding(true);
