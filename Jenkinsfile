@@ -514,10 +514,16 @@ pipeline {
     post {
 
         always {
-            archiveArtifacts(
-                artifacts: 'trivy-results.sarif',
-                allowEmptyArchive: true
-            )
+            script {
+                if (getContext(hudson.FilePath) != null) {
+                    archiveArtifacts(
+                        artifacts: 'trivy-results.sarif',
+                        allowEmptyArchive: true
+                    )
+                } else {
+                    echo 'Skipping Trivy artifact archive: no workspace was allocated.'
+                }
+            }
         }
 
         success {
