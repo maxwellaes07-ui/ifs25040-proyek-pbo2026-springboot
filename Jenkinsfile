@@ -26,10 +26,21 @@ pipeline {
                 docker {
                     image 'alpine:3.21'
                     reuseNode true
+                    args '-u root'
                 }
             }
 
             steps {
+                sh '''
+                    set -e
+
+                    # The Maven container runs as root and may leave generated
+                    # Vaadin frontend files owned by root in the reused workspace.
+                    if [ -d src/main/frontend/generated ]; then
+                        workspace_owner="$(stat -c '%u:%g' "$WORKSPACE")"
+                        chown -R "$workspace_owner" src/main/frontend/generated
+                    fi
+                '''
                 checkout scm
             }
         }
@@ -75,6 +86,14 @@ pipeline {
 
             post {
                 always {
+                    sh '''
+                        set -e
+
+                        if [ -d src/main/frontend/generated ]; then
+                            workspace_owner="$(stat -c '%u:%g' "$WORKSPACE")"
+                            chown -R "$workspace_owner" src/main/frontend/generated
+                        fi
+                    '''
                     junit(
                         allowEmptyResults: true,
                         testResults: 'target/surefire-reports/*.xml'
