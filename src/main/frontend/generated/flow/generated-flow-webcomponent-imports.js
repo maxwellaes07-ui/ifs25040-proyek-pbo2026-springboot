@@ -38,17 +38,17 @@ import 'Frontend/generated/jar-resources/ReactRouterOutletElement.tsx';
 
 const loadOnDemand = (key) => {
   const pending = [];
-  if (key === '6323440b097ce36330b0fc94531b6563dfc0eb011235d0ca72d913f848f7e235') {
-    pending.push(import('./chunks/chunk-5b4d88943030d38651fe6bdb92069307933d68abb434cdd2e11a23c7e321e0cc.js'));
-  }
-  if (key === '21405c13ec8ea26f14ab9cf501ca55b0f9419c45a1222a5c679da88f2a6b0efe') {
-    pending.push(import('./chunks/chunk-5b4d88943030d38651fe6bdb92069307933d68abb434cdd2e11a23c7e321e0cc.js'));
-  }
   if (key === 'a7b0486355876bcffe6193bebd1e9bdb55c4372f0e970fe8c9727afea4f76583') {
     pending.push(import('./chunks/chunk-5b4d88943030d38651fe6bdb92069307933d68abb434cdd2e11a23c7e321e0cc.js'));
   }
   if (key === 'bfd80e73daf41b67b06fb368e423f3a0e137d8600c7ffa81278cb220a2be665f') {
     pending.push(import('./chunks/chunk-881ce04476e377d40764589b408791ae372d1c8a01839a2d7553b57a3d241770.js'));
+  }
+  if (key === '6323440b097ce36330b0fc94531b6563dfc0eb011235d0ca72d913f848f7e235') {
+    pending.push(import('./chunks/chunk-5b4d88943030d38651fe6bdb92069307933d68abb434cdd2e11a23c7e321e0cc.js'));
+  }
+  if (key === '21405c13ec8ea26f14ab9cf501ca55b0f9419c45a1222a5c679da88f2a6b0efe') {
+    pending.push(import('./chunks/chunk-5b4d88943030d38651fe6bdb92069307933d68abb434cdd2e11a23c7e321e0cc.js'));
   }
   return Promise.all(pending);
 }

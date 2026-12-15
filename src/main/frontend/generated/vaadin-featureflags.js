@@ -13,6 +13,7 @@ window.Vaadin.featureFlags.defaultAutoResponsiveFormLayout = false;
 window.Vaadin.featureFlags.aiComponents = false;
 window.Vaadin.featureFlags.messageListTypingIndicator = false;
 window.Vaadin.featureFlags.accessibleDisabledMenuItems = false;
+window.Vaadin.featureFlags.copilotExperimentalFeatures = false;
 };
 if (window.Vaadin.featureFlagsUpdaters) { 
 const activator = (id) => window.Vaadin.featureFlags[id] = true;

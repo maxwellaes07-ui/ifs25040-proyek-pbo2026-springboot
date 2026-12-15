@@ -22,20 +22,25 @@ import org.delcom.ifs25040springbootabsensi.usecase.AuthUseCase;
 public class LoginView extends VerticalLayout {
 
     public LoginView(AuthUseCase authUseCase) {
+        UI.getCurrent().getPage().executeJs(
+                "document.documentElement.lang = $0; "
+                        + "document.querySelector('vaadin-connection-indicator')?.setAttribute('role', 'status')",
+                "id");
+        getElement().setAttribute("role", "main");
         setSizeFull();
         setAlignItems(Alignment.CENTER);
         setJustifyContentMode(JustifyContentMode.CENTER);
         getStyle().set("background", "linear-gradient(135deg, #f8fafc 0%, #e0e7ff 100%)");
 
         VerticalLayout card = new VerticalLayout();
-        card.setWidth("420px");
+        card.setWidth("min(420px, calc(100vw - 32px))");
         card.setPadding(true);
         card.getStyle()
                 .set("background", "#ffffff")
                 .set("border-radius", "14px")
                 .set("box-shadow", "0 10px 25px rgba(15, 23, 42, 0.08)");
 
-        H2 title = new H2("Sistem Absensi Kelas");
+        H1 title = new H1("Sistem Absensi Kelas");
         title.getStyle().set("margin", "0").set("color", "#1e3a8a");
         Paragraph subtitle = new Paragraph("Masuk untuk mengelola atau mengisi kehadiran perkuliahan");
         subtitle.getStyle().set("margin-top", "4px").set("color", "#64748b");

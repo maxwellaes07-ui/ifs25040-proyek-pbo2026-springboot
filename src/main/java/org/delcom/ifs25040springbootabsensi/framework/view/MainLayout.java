@@ -17,6 +17,11 @@ import org.delcom.ifs25040springbootabsensi.framework.auth.SessionManager;
 public class MainLayout extends AppLayout implements BeforeEnterObserver {
 
     public MainLayout() {
+        UI.getCurrent().getPage().executeJs(
+                "document.documentElement.lang = $0; "
+                        + "document.querySelector('vaadin-connection-indicator')?.setAttribute('role', 'status')",
+                "id");
+
         User user = SessionManager.getCurrentUser();
         if (user == null) {
             return;
