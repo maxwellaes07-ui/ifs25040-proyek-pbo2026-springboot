@@ -22,4 +22,5 @@ vaadin:
   launch-browser: false
 
 app:
+  root-password: ${ROOT_PASSWORD:}
   seed-demo-data: false

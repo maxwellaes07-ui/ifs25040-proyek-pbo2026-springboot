@@ -91,7 +91,7 @@ public class BeanConfig {
                                            SeedDataUseCase seedDataUseCase,
                                            @Value("${ROOT_USERNAME:admin}") String rootUser,
                                            @Value("${ROOT_NAME:Dosen Pengampu PBO}") String rootName,
-                                           @Value("${ROOT_PASSWORD:}") String rootPass,
+                                           @Value("${app.root-password:}") String rootPass,
                                            @Value("${app.seed-demo-data:false}") boolean seedDemoData,
                                            @Value("${app.seed-demo-student-password:}") String demoStudentPassword) {
         return args -> {
