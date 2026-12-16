@@ -5,7 +5,8 @@ spring:
     password:
     driver-class-name: org.h2.Driver
 
+ROOT_PASSWORD: test-root-password-25
+
 app:
-  root-password: test-root-password-25
   seed-demo-data: true
   seed-demo-student-password: test-student-password-25
