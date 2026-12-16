@@ -23,7 +23,7 @@ public class DotenvLoader {
                 if ((val.startsWith("\"") && val.endsWith("\"")) || (val.startsWith("'") && val.endsWith("'"))) {
                     val = val.substring(1, val.length() - 1);
                 }
-                if (System.getProperty(key) == null && System.getenv(key) == null) {
+                if (!val.isBlank() && System.getProperty(key) == null && System.getenv(key) == null) {
                     System.setProperty(key, val);
                 }
             }

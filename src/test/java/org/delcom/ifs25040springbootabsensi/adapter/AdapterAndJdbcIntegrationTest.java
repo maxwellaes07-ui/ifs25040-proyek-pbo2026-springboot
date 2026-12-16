@@ -78,9 +78,13 @@ class AdapterAndJdbcIntegrationTest {
         AbsensiUseCase absensi = new AbsensiUseCase(sessionRepo, recordRepo, userRepo, ai);
         SeedDataUseCase seeder = new SeedDataUseCase(auth, absensi, userRepo, sessionRepo, recordRepo);
 
-        seeder.seedIfEmpty("admin", "Dosen PBO", "admin12345");
+        seeder.seedIfEmpty(
+                "admin", "Dosen PBO", "integration-root-secret-2026", true, "integration-student-test-pass"
+        );
         // Idempotent second call
-        seeder.seedIfEmpty("admin", "Dosen PBO", "admin12345");
+        seeder.seedIfEmpty(
+                "admin", "Dosen PBO", "integration-root-secret-2026", true, "integration-student-test-pass"
+        );
 
         assertEquals(57, userRepo.findAll().size());
         assertEquals(4, sessionRepo.findAll().size());
@@ -116,6 +120,29 @@ class AdapterAndJdbcIntegrationTest {
     }
 
     @Test
+    void testSeederSkipsDemoAccountsOutsideDemoMode() {
+        AuthUseCase auth = new AuthUseCase(userRepo, new BCryptPasswordHasher());
+        OpenAiAbsensiAdapter ai = new OpenAiAbsensiAdapter("http://localhost", "", "gpt-4o-mini");
+        AbsensiUseCase absensi = new AbsensiUseCase(sessionRepo, recordRepo, userRepo, ai);
+        SeedDataUseCase seeder = new SeedDataUseCase(auth, absensi, userRepo, sessionRepo, recordRepo);
+
+        seeder.seedIfEmpty("admin", "Dosen PBO", "production-root-secret-2026", false, "");
+
+        assertEquals(1, userRepo.findAll().size());
+        assertEquals("admin", userRepo.findAll().get(0).getUsername());
+        assertTrue(sessionRepo.findAll().isEmpty());
+        assertTrue(recordRepo.findAll().isEmpty());
+        assertThrows(
+                IllegalArgumentException.class,
+                () -> seeder.seedIfEmpty("admin", "Dosen PBO", "production-root-secret-2026", true, "short")
+        );
+        assertThrows(
+                IllegalArgumentException.class,
+                () -> seeder.seedIfEmpty("admin", "Dosen PBO", "production-root-secret-2026", true, null)
+        );
+    }
+
+    @Test
     void testLocalFileStorageAndDotenv(@TempDir Path tempDir) throws Exception {
         LocalFileStorage storage = new LocalFileStorage(tempDir.resolve("uploads").toString());
         String stored1 = storage.store(new ByteArrayInputStream("abc".getBytes(StandardCharsets.UTF_8)), "bukti.png");
@@ -145,7 +172,7 @@ class AdapterAndJdbcIntegrationTest {
         Files.writeString(envFile, "\n# comment\nINVALID_LINE\n"
                 + "TEST_CUSTOM_KEY=\"hello_world\"\nTEST_SINGLE='single'\n"
                 + "TEST_UNQUOTED=plain\nTEST_UNCLOSED=\"leading\nTEST_ENDING=trailing\"\n"
-                + "TEST_SINGLE_UNCLOSED='leading\nTEST_PRESET=replace\n");
+                + "TEST_SINGLE_UNCLOSED='leading\nTEST_EMPTY=\nTEST_PRESET=replace\n");
         DotenvLoader.loadIfPresent(envFile);
         assertEquals("hello_world", System.getProperty("TEST_CUSTOM_KEY"));
         assertEquals("single", System.getProperty("TEST_SINGLE"));
@@ -153,6 +180,7 @@ class AdapterAndJdbcIntegrationTest {
         assertEquals("\"leading", System.getProperty("TEST_UNCLOSED"));
         assertEquals("trailing\"", System.getProperty("TEST_ENDING"));
         assertEquals("'leading", System.getProperty("TEST_SINGLE_UNCLOSED"));
+        assertNull(System.getProperty("TEST_EMPTY"));
         assertEquals("keep", System.getProperty("TEST_PRESET"));
         String environmentKey = System.getenv().keySet().stream()
                 .filter(key -> System.getProperty(key) == null)
@@ -169,6 +197,7 @@ class AdapterAndJdbcIntegrationTest {
         System.clearProperty("TEST_UNCLOSED");
         System.clearProperty("TEST_ENDING");
         System.clearProperty("TEST_SINGLE_UNCLOSED");
+        System.clearProperty("TEST_EMPTY");
         System.clearProperty("TEST_PRESET");
     }
 
@@ -237,7 +266,9 @@ class AdapterAndJdbcIntegrationTest {
         AuthUseCase auth = new AuthUseCase(users, new BCryptPasswordHasher());
         AbsensiUseCase absensi = new AbsensiUseCase(sessions, records, users, prompt -> List.of());
         SeedDataUseCase seedData = new SeedDataUseCase(auth, absensi, users, sessions, records);
-        seedData.seedIfEmpty("admin", "Admin", "admin12345");
+        seedData.seedIfEmpty(
+                "admin", "Admin", "integration-root-secret-2026", true, "integration-student-test-pass"
+        );
 
         verify(records, times(SeedDataUseCase.IF25_STUDENTS.length * 4))
                 .findBySessionAndUser(any(Integer.class), any(Integer.class));

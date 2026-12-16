@@ -194,7 +194,7 @@ pipeline {
                 docker {
                     image 'sonarsource/sonar-scanner-cli:latest'
                     reuseNode true
-                    args '--network cicd-network'
+                    args '--network cicd-network -v /var/jenkins_home/.m2:/var/jenkins_home/.m2'
                 }
             }
 

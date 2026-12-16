@@ -10,13 +10,13 @@ Proyek Akhir Pemrograman Berorientasi Objek (PBO) 2026 — Institut Teknologi De
 
 ## Arsitektur Clean Architecture
 1. `domain/` — Entitas murni (`User`, `ClassSession`, `AttendanceRecord`, `Role`, `AttendanceStatus`, `AiSessionSuggestion`, `AttendanceSummary`), exception (`DomainException`, `EntityNotFoundException`, `ValidationException`), dan kontrak repository generik `IRepository<T, ID>`.
-2. `usecase/` — Logika bisnis `AuthUseCase`, `AbsensiUseCase`, dan `SeedDataUseCase` (memuat otomatis 56 mahasiswa IF 2025 + 4 sesi pertemuan PBO + rekaman kehadiran simulasi).
+2. `usecase/` — Logika bisnis `AuthUseCase`, `AbsensiUseCase`, dan `SeedDataUseCase` (data demo mahasiswa dan sesi absensi hanya dimuat saat konfigurasi demo diaktifkan, misalnya pada test).
 3. `adapter/` — Implementasi JDBC PostgreSQL/H2 (`JdbcUserRepository`, `JdbcClassSessionRepository`, `JdbcAttendanceRecordRepository`), hashing password `BCryptPasswordHasher`, penyimpanan file `LocalFileStorage`, `AbsensiPresenter`, serta `OpenAiAbsensiAdapter` (asinkron dengan JSON-only schema & fallback deterministik).
 4. `framework/` — Konfigurasi Spring (`BeanConfig`, `DotenvLoader`, `DatabaseInitializer`), manajemen sesi `SessionManager`, dan antarmuka Vaadin (`/login`, `/register`, `/`, `/user-movements`, `/users`, `/profile`).
 
-## Akun Bawaan (Seed Otomatis)
-- **Dosen / Admin:** `admin` / `admin12345`
-- **Mahasiswa IF 2025 (56 Akun):** `<nim_huruf_kecil>` / `mhs12345` (contoh: `11s25040` / `mhs12345`)
+## Akun dan Data Demo
+
+Tidak ada kredensial bawaan yang dibagikan. Atur `ROOT_PASSWORD` dengan rahasia unik minimal 16 karakter sebelum menjalankan aplikasi. Data demo mahasiswa dan absensi nonaktif secara default; akun mahasiswa membuat kredensialnya sendiri melalui halaman pendaftaran. Pada database dari versi lama, ganti password akun seed mahasiswa yang sebelumnya memakai kredensial bersama sebelum aplikasi dibuka untuk pengguna.
 
 ## Cara Menjalankan Lokal
 ```bash
@@ -34,6 +34,8 @@ Jalankan build production dengan Java 25:
 
 JAR deploy tersedia di `target/ifs25040-proyek-pbo2026-springboot-absensi-1.0.0-SNAPSHOT.jar`.
 Pipeline Jenkins memakai pola nama `*-SNAPSHOT.jar`, lalu menerbitkan artefak tersebut untuk proses deploy.
+
+Saat menjalankan lokal, salin `.env.example` ke `.env` lalu isi `ROOT_PASSWORD` dengan nilai rahasia yang unik sebelum menjalankan aplikasi. Data mahasiswa/sesi demo hanya aktif pada profil test; jika diaktifkan secara eksplisit di lingkungan lain, atur `app.seed-demo-student-password` dengan rahasia minimal 16 karakter.
 
 Atur environment variables berikut pada platform deploy (jangan memakai kredensial contoh untuk production):
 

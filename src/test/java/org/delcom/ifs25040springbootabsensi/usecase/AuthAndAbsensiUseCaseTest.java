@@ -164,8 +164,8 @@ class AuthAndAbsensiUseCaseTest {
         User loggedIn = authUseCase.login("11S25040", "password123");
         assertEquals("Maxwell Simbolon", loggedIn.getFullName());
 
-        authUseCase.seedRootAdmin("admin", "Dosen", "admin12345");
-        authUseCase.seedRootAdmin("admin", "Dosen", "admin12345");
+        authUseCase.seedRootAdmin("admin", "Dosen", "test-root-password-25");
+        authUseCase.seedRootAdmin("admin", "Dosen", "test-root-password-25");
         assertEquals(2, authUseCase.getAllUsers().size());
 
         User blankNimUser = authUseCase.register("blank-nim", " ", "Blank NIM", "password123", Role.USER);
@@ -185,6 +185,42 @@ class AuthAndAbsensiUseCaseTest {
         User updatedWithNulls = authUseCase.updateProfile(registered.getId(), "Maxwell Nulls", null, null, null);
         assertEquals("11S25040", updatedWithNulls.getNim());
         assertEquals("/uploads/pic.png", updatedWithNulls.getPhotoPath());
+    }
+
+    @Test
+    void testSeedRootAdminReplacesLegacyDefaultPassword() {
+        authUseCase.register("admin", "DOSEN-PBO", "Dosen", "admin12345", Role.ADMIN);
+
+        authUseCase.seedRootAdmin("admin", "Dosen", "new-root-password-25");
+
+        assertEquals(Role.ADMIN, authUseCase.login("admin", "new-root-password-25").getRole());
+        assertThrows(ValidationException.class, () -> authUseCase.login("admin", "admin12345"));
+        assertThrows(
+                ValidationException.class,
+                () -> authUseCase.seedRootAdmin("unused", "Dosen", "short-pass")
+        );
+        assertThrows(
+                ValidationException.class,
+                () -> authUseCase.seedRootAdmin(" ", "Dosen", "new-root-password-25")
+        );
+        assertThrows(
+                ValidationException.class,
+                () -> authUseCase.seedRootAdmin(null, "Dosen", "new-root-password-25")
+        );
+        assertThrows(
+                ValidationException.class,
+                () -> authUseCase.seedRootAdmin("unused", "Dosen", null)
+        );
+    }
+
+    @Test
+    void testSeedRootAdminRejectsUsernameOwnedByRegularUser() {
+        authUseCase.register("admin", "11S25040", "Student", "student-password-25", Role.USER);
+
+        assertThrows(
+                ValidationException.class,
+                () -> authUseCase.seedRootAdmin("admin", "Dosen", "new-root-password-25")
+        );
     }
 
     @Test

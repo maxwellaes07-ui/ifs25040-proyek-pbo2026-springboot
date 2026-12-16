@@ -88,8 +88,19 @@ public class SeedDataUseCase {
         this.recordRepository = recordRepository;
     }
 
-    public void seedIfEmpty(String rootUsername, String rootName, String rootPassword) {
+    public void seedIfEmpty(String rootUsername,
+                            String rootName,
+                            String rootPassword,
+                            boolean seedDemoData,
+                            String demoStudentPassword) {
         authUseCase.seedRootAdmin(rootUsername, rootName, rootPassword);
+
+        if (!seedDemoData) {
+            return;
+        }
+        if (demoStudentPassword == null || demoStudentPassword.length() < 16) {
+            throw new IllegalArgumentException("Password akun mahasiswa demo wajib memiliki minimal 16 karakter.");
+        }
 
         List<User> students = new ArrayList<>();
         for (String[] row : IF25_STUDENTS) {
@@ -97,7 +108,7 @@ public class SeedDataUseCase {
             if (existing.isPresent()) {
                 students.add(existing.get());
             } else {
-                students.add(authUseCase.register(row[1], row[0], row[2], "mhs12345", Role.USER));
+                students.add(authUseCase.register(row[1], row[0], row[2], demoStudentPassword, Role.USER));
             }
         }
 

@@ -72,12 +72,9 @@ public class LoginView extends VerticalLayout {
         passwordField.addKeyPressListener(Key.ENTER, event -> submitButton.click());
         submitButton.addClickShortcut(Key.ENTER);
 
-        Span hint = new Span("Akun Dosen: admin / admin12345 • Mahasiswa IF25: <nim> / mhs12345");
-        hint.getStyle().set("font-size", "0.8rem").set("color", "#64748b");
-
         RouterLink registerLink = new RouterLink("Belum punya akun? Daftar Mahasiswa Baru", RegisterView.class);
 
-        card.add(title, subtitle, usernameField, passwordField, submitButton, hint, registerLink);
+        card.add(title, subtitle, usernameField, passwordField, submitButton, registerLink);
         add(card);
     }
 }

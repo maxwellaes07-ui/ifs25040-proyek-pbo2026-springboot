@@ -56,7 +56,7 @@ class AbsensiKaribuUiTest {
         // Fill login form using official IDs
         _setValue(_get(TextField.class, spec -> spec.withId("login-username")), "admin");
         PasswordField passwordField = _get(PasswordField.class, spec -> spec.withId("login-password"));
-        _setValue(passwordField, "admin12345");
+        _setValue(passwordField, "test-root-password-25");
         ComponentUtil.fireEvent(passwordField, new KeyPressEvent(passwordField, "Enter"));
 
         // Verify redirected to DashboardView

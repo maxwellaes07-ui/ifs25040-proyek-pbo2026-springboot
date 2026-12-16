@@ -20,3 +20,6 @@ spring:
 
 vaadin:
   launch-browser: false
+
+app:
+  seed-demo-data: false

@@ -11,6 +11,7 @@ import java.util.List;
 import java.util.Optional;
 
 public class AuthUseCase {
+    private static final String LEGACY_ROOT_PASSWORD = "admin12345";
     private final IUserRepository userRepository;
     private final IPasswordHasher passwordHasher;
 
@@ -58,9 +59,28 @@ public class AuthUseCase {
     }
 
     public void seedRootAdmin(String username, String fullName, String rawPassword) {
+        if (username == null || username.isBlank()) {
+            throw new ValidationException("Username admin wajib diisi.");
+        }
+        if (rawPassword == null || rawPassword.length() < 16) {
+            throw new ValidationException("Password admin wajib memiliki minimal 16 karakter.");
+        }
         String norm = username.trim().toLowerCase();
-        if (userRepository.findByUsername(norm).isEmpty()) {
+        Optional<User> existing = userRepository.findByUsername(norm);
+        if (existing.isEmpty()) {
             register(norm, "DOSEN-PBO", fullName, rawPassword, Role.ADMIN);
+        } else {
+            User root = existing.get();
+            if (root.getRole() != Role.ADMIN) {
+                throw new ValidationException("Username admin seed sudah digunakan oleh akun non-admin.");
+            }
+            if (passwordHasher.matches(LEGACY_ROOT_PASSWORD, root.getPasswordHash())) {
+                String passwordHash = passwordHasher.hash(rawPassword);
+                userRepository.updateProfile(
+                        root.getId(), root.getFullName(), root.getNim(), passwordHash, root.getPhotoPath()
+                );
+                root.setPasswordHash(passwordHash);
+            }
         }
     }
 
