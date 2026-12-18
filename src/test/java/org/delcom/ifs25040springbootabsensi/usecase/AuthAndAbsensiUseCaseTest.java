@@ -151,6 +151,8 @@ class AuthAndAbsensiUseCaseTest {
         assertEquals(Role.USER, registered.getRole());
         assertEquals("-", registered.getNim());
         assertTrue(registered.getPasswordHash().startsWith("$2"));
+        User blankNim = authUseCase.register("blank-nim", "   ", "Blank NIM", "password123", Role.USER);
+        assertEquals("-", blankNim.getNim());
         assertThrows(ValidationException.class, () -> authUseCase.register("11s25040", "11S25040", "Dup", "password123", Role.USER));
     }
 
@@ -340,6 +342,13 @@ class AuthAndAbsensiUseCaseTest {
         assertEquals("IZIN", presenter.formatStatusBadge(AttendanceStatus.IZIN));
         assertEquals("SAKIT", presenter.formatStatusBadge(AttendanceStatus.SAKIT));
         assertEquals("ALPA", presenter.formatStatusBadge(AttendanceStatus.ALPA));
+
+        List<AttendanceRecord> mixedRecords = List.of(
+                new AttendanceRecord(100, closedSession.getId(), student.getId(), AttendanceStatus.HADIR, "", null, null),
+                new AttendanceRecord(101, session.getId(), student.getId(), AttendanceStatus.IZIN, "", null, null),
+                new AttendanceRecord(102, session.getId(), student.getId(), AttendanceStatus.HADIR, "", null, null)
+        );
+        assertEquals("1 / 1 Hadir (Tercapai)", presenter.formatSessionAttendanceProgress(session, mixedRecords));
 
         absensiUseCase.submitAttendance(session.getId(), student.getId(), AttendanceStatus.HADIR, "OK", null, false);
         assertTrue(presenter.formatSessionAttendanceProgress(session, absensiUseCase.getAllRecords())

@@ -100,8 +100,8 @@ public class OpenAiAbsensiAdapter implements IAbsensiAiService {
 
     public List<AiSessionSuggestion> parseAiJsonResponse(String rawBody) throws JsonProcessingException {
         JsonNode root = objectMapper.readTree(rawBody);
-        JsonNode choices = root == null ? null : root.path("choices");
-        if (choices == null || !choices.isArray() || choices.isEmpty()) {
+        JsonNode choices = root.path("choices");
+        if (!choices.isArray() || choices.isEmpty()) {
             throw new IllegalArgumentException("AI response must contain at least one choice.");
         }
         String content = choices.get(0).path("message").path(CONTENT_FIELD).asText();
@@ -110,7 +110,7 @@ public class OpenAiAbsensiAdapter implements IAbsensiAiService {
         }
         String cleaned = content.replace("```json", "").replace("```", "").trim();
         JsonNode arrayNode = objectMapper.readTree(cleaned);
-        if (arrayNode == null || !arrayNode.isArray()) {
+        if (!arrayNode.isArray()) {
             throw new IllegalArgumentException("AI response content must be a JSON array.");
         }
         List<AiSessionSuggestion> list = new ArrayList<>();
