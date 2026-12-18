@@ -1,11 +1,14 @@
 package org.delcom.ifs25040springbootabsensi.config;
 
 import java.io.IOException;
+import java.io.UncheckedIOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
 
 public class DotenvLoader {
+    private DotenvLoader() {}
+
     public static void loadIfPresent(Path envPath) {
         if (envPath == null || !Files.exists(envPath)) {
             return;
@@ -27,7 +30,8 @@ public class DotenvLoader {
                     System.setProperty(key, val);
                 }
             }
-        } catch (IOException ignored) {
+        } catch (IOException ex) {
+            throw new UncheckedIOException("Could not read environment file: " + envPath, ex);
         }
     }
 }

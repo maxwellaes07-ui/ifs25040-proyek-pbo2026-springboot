@@ -19,7 +19,7 @@ import com.vaadin.flow.component.textfield.IntegerField;
 import com.vaadin.flow.component.textfield.TextArea;
 import com.vaadin.flow.component.textfield.TextField;
 import com.vaadin.flow.component.upload.Upload;
-import com.vaadin.flow.component.upload.receivers.MemoryBuffer;
+import com.vaadin.flow.server.streams.UploadHandler;
 import com.vaadin.flow.router.PageTitle;
 import com.vaadin.flow.router.Route;
 import org.delcom.ifs25040springbootabsensi.adapter.presenter.AbsensiPresenter;
@@ -28,6 +28,7 @@ import org.delcom.ifs25040springbootabsensi.domain.repository.IFileStorage;
 import org.delcom.ifs25040springbootabsensi.framework.auth.SessionManager;
 import org.delcom.ifs25040springbootabsensi.usecase.AbsensiUseCase;
 
+import java.io.ByteArrayInputStream;
 import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.List;
@@ -38,9 +39,17 @@ import java.util.concurrent.atomic.AtomicReference;
 @PageTitle("Dashboard Sesi Kelas | Absensi PBO")
 public class DashboardView extends VerticalLayout {
 
-    private final AbsensiUseCase absensiUseCase;
-    private final AbsensiPresenter presenter;
-    private final IFileStorage fileStorage;
+    private static final String STYLE_BACKGROUND = "background";
+    private static final String STYLE_BORDER_RADIUS = "border-radius";
+    private static final String STYLE_COLOR = "color";
+    private static final String WHITE = "#ffffff";
+    private static final String ALL_STATUSES = "Semua Status";
+    private static final String COURSE_NAME_LABEL = "Mata Kuliah";
+    private static final String DEFAULT_COURSE_NAME = "Pemrograman Berorientasi Objek";
+
+    private final transient AbsensiUseCase absensiUseCase;
+    private final transient AbsensiPresenter presenter;
+    private final transient IFileStorage fileStorage;
 
     private final HorizontalLayout summaryRow = new HorizontalLayout();
     private final Grid<ClassSession> sessionGrid = new Grid<>(ClassSession.class, false);
@@ -58,7 +67,7 @@ public class DashboardView extends VerticalLayout {
 
         setSizeFull();
         setPadding(true);
-        getStyle().set("background", "#f8fafc");
+        getStyle().set(STYLE_BACKGROUND, "#f8fafc");
 
         summaryRow.setWidthFull();
         add(summaryRow);
@@ -79,16 +88,16 @@ public class DashboardView extends VerticalLayout {
         bar.setWidthFull();
         bar.setAlignItems(FlexComponent.Alignment.END);
         bar.getStyle()
-                .set("background", "#ffffff")
+                .set(STYLE_BACKGROUND, WHITE)
                 .set("padding", "12px 16px")
-                .set("border-radius", "12px");
+                .set(STYLE_BORDER_RADIUS, "12px");
 
         searchField.setPlaceholder("Cari mata kuliah / pertemuan / topik...");
         searchField.setWidth("280px");
         searchField.addValueChangeListener(e -> refreshData());
 
-        statusFilter.setItems("Semua Status", "Dibuka", "Ditutup");
-        statusFilter.setValue("Semua Status");
+        statusFilter.setItems(ALL_STATUSES, "Dibuka", "Ditutup");
+        statusFilter.setValue(ALL_STATUSES);
         statusFilter.addValueChangeListener(e -> refreshData());
 
         sortBox.setItems("Terbaru di Atas", "Terlama di Atas");
@@ -110,13 +119,13 @@ public class DashboardView extends VerticalLayout {
         VerticalLayout panel = new VerticalLayout();
         panel.setWidthFull();
         panel.getStyle()
-                .set("background", "#ffffff")
+                .set(STYLE_BACKGROUND, WHITE)
                 .set("padding", "14px 18px")
-                .set("border-radius", "12px")
+                .set(STYLE_BORDER_RADIUS, "12px")
                 .set("border-left", "4px solid #2563eb");
 
         H4 title = new H4("AI Asisten Perencana Sesi Kuliah");
-        title.getStyle().set("margin", "0").set("color", "#1e3a8a");
+        title.getStyle().set("margin", "0").set(STYLE_COLOR, "#1e3a8a");
 
         HorizontalLayout inputRow = new HorizontalLayout();
         inputRow.setWidthFull();
@@ -135,7 +144,7 @@ public class DashboardView extends VerticalLayout {
         Grid<AiSessionSuggestion> previewGrid = new Grid<>(AiSessionSuggestion.class, false);
         previewGrid.setHeight("165px");
         previewGrid.setVisible(false);
-        previewGrid.addColumn(AiSessionSuggestion::courseName).setHeader("Mata Kuliah");
+        previewGrid.addColumn(AiSessionSuggestion::courseName).setHeader(COURSE_NAME_LABEL);
         previewGrid.addColumn(AiSessionSuggestion::meetingTitle).setHeader("Pertemuan");
         previewGrid.addColumn(AiSessionSuggestion::targetAttendance).setHeader("Target Hadir");
         previewGrid.addColumn(AiSessionSuggestion::reason).setHeader("Alasan AI");
@@ -195,14 +204,14 @@ public class DashboardView extends VerticalLayout {
                 Image thumb = new Image(s.getBannerPath(), "Materi");
                 thumb.setWidth("42px");
                 thumb.setHeight("42px");
-                thumb.getStyle().set("border-radius", "6px").set("object-fit", "cover").set("cursor", "pointer");
+                thumb.getStyle().set(STYLE_BORDER_RADIUS, "6px").set("object-fit", "cover").set("cursor", "pointer");
                 thumb.addClickListener(e -> MainLayout.openZoomModal(s.getBannerPath(), s.getMeetingTitle()));
                 return thumb;
             }
             return new Span("-");
         }).setHeader("Lampiran").setAutoWidth(true);
 
-        sessionGrid.addColumn(ClassSession::getCourseName).setHeader("Mata Kuliah").setAutoWidth(true);
+        sessionGrid.addColumn(ClassSession::getCourseName).setHeader(COURSE_NAME_LABEL).setAutoWidth(true);
         sessionGrid.addColumn(ClassSession::getMeetingTitle).setHeader("Pertemuan").setAutoWidth(true);
         sessionGrid.addColumn(s -> s.getSessionDate().toString()).setHeader("Tanggal").setAutoWidth(true);
         sessionGrid.addColumn(presenter::formatSessionStatus).setHeader("Status").setAutoWidth(true);
@@ -239,62 +248,46 @@ public class DashboardView extends VerticalLayout {
         VerticalLayout form = new VerticalLayout();
         form.setWidth("420px");
 
-        TextField courseField = new TextField("Mata Kuliah");
-        courseField.setValue(existing != null ? existing.getCourseName() : "Pemrograman Berorientasi Objek");
+        TextField courseField = new TextField(COURSE_NAME_LABEL);
         courseField.setWidthFull();
 
         TextField titleField = new TextField("Judul Pertemuan");
-        titleField.setValue(existing != null ? existing.getMeetingTitle() : "");
         titleField.setWidthFull();
 
         TextArea topicField = new TextArea("Topik Bahasan");
-        topicField.setValue(existing != null ? existing.getTopic() : "");
         topicField.setWidthFull();
 
         DatePicker datePicker = new DatePicker("Tanggal Pertemuan");
-        datePicker.setValue(existing != null ? existing.getSessionDate() : LocalDate.now());
         datePicker.setWidthFull();
 
         IntegerField targetField = new IntegerField("Target Kehadiran Minimal");
-        targetField.setValue(existing != null ? existing.getTargetAttendance() : 48);
         targetField.setMin(0);
         targetField.setWidthFull();
 
         Checkbox openCheck = new Checkbox("Sesi Dibuka untuk Mahasiswa");
-        openCheck.setValue(existing == null || existing.isOpen());
+        populateSessionForm(existing, courseField, titleField, topicField, datePicker, targetField, openCheck);
 
-        AtomicReference<String> uploadedBanner = new AtomicReference<>(existing != null ? existing.getBannerPath() : null);
-        MemoryBuffer buffer = new MemoryBuffer();
-        Upload upload = new Upload(buffer);
-        upload.setAcceptedFileTypes("image/jpeg", "image/png", "image/webp");
-        upload.addSucceededListener(ev -> {
-            uploadedBanner.set(fileStorage.store(buffer.getInputStream(), ev.getFileName()));
-            Notification.show("Gambar materi terunggah!", 2000, Notification.Position.TOP_CENTER);
-        });
+        AtomicReference<String> uploadedBanner = new AtomicReference<>();
+        if (existing != null) {
+            uploadedBanner.set(existing.getBannerPath());
+        }
+        UI uploadUi = UI.getCurrent();
+        Upload upload = new Upload(UploadHandler.inMemory((metadata, content) -> {
+            uploadedBanner.set(fileStorage.store(new ByteArrayInputStream(content), metadata.fileName()));
+            uploadUi.access(() -> Notification.show("Gambar materi terunggah!", 2000, Notification.Position.TOP_CENTER));
+        }));
+        upload.setAcceptedMimeTypes("image/jpeg", "image/png", "image/webp");
 
         Button saveBtn = new Button("Simpan Sesi", e -> {
-            try {
-                if (existing == null) {
-                    absensiUseCase.createSession(
-                            courseField.getValue(), titleField.getValue(), topicField.getValue(),
-                            datePicker.getValue(), targetField.getValue() != null ? targetField.getValue() : 0,
-                            openCheck.getValue(), uploadedBanner.get()
-                    );
-                } else {
-                    absensiUseCase.updateSession(
-                            existing.getId(), courseField.getValue(), titleField.getValue(), topicField.getValue(),
-                            datePicker.getValue(), targetField.getValue() != null ? targetField.getValue() : 0,
-                            openCheck.getValue(), uploadedBanner.get()
-                    );
-                }
-                dialog.close();
-                refreshData();
-                Notification.show("Sesi kelas tersimpan!", 2500, Notification.Position.TOP_CENTER)
-                        .addThemeVariants(NotificationVariant.LUMO_SUCCESS);
-            } catch (Exception ex) {
-                Notification.show(ex.getMessage(), 3000, Notification.Position.TOP_CENTER)
-                        .addThemeVariants(NotificationVariant.LUMO_ERROR);
-            }
+            ClassSession draft = new ClassSession();
+            draft.setCourseName(courseField.getValue());
+            draft.setMeetingTitle(titleField.getValue());
+            draft.setTopic(topicField.getValue());
+            draft.setSessionDate(datePicker.getValue());
+            draft.setTargetAttendance(targetField.getValue() != null ? targetField.getValue() : 0);
+            draft.setOpen(openCheck.getValue());
+            draft.setBannerPath(uploadedBanner.get());
+            saveSession(dialog, existing, draft);
         });
         saveBtn.addThemeVariants(ButtonVariant.LUMO_PRIMARY);
 
@@ -302,6 +295,43 @@ public class DashboardView extends VerticalLayout {
         dialog.add(form);
         dialog.getFooter().add(new Button("Batal", e -> dialog.close()), saveBtn);
         dialog.open();
+    }
+
+    private void populateSessionForm(ClassSession existing, TextField courseField, TextField titleField,
+                                     TextArea topicField, DatePicker datePicker, IntegerField targetField,
+                                     Checkbox openCheck) {
+        if (existing == null) {
+            courseField.setValue(DEFAULT_COURSE_NAME);
+            titleField.setValue("");
+            topicField.setValue("");
+            datePicker.setValue(LocalDate.now());
+            targetField.setValue(48);
+            openCheck.setValue(true);
+            return;
+        }
+        courseField.setValue(existing.getCourseName());
+        titleField.setValue(existing.getMeetingTitle());
+        topicField.setValue(existing.getTopic());
+        datePicker.setValue(existing.getSessionDate());
+        targetField.setValue(existing.getTargetAttendance());
+        openCheck.setValue(existing.isOpen());
+    }
+
+    private void saveSession(Dialog dialog, ClassSession existing, ClassSession draft) {
+        try {
+            if (existing == null) {
+                absensiUseCase.createSession(draft);
+            } else {
+                absensiUseCase.updateSession(existing.getId(), draft);
+            }
+            dialog.close();
+            refreshData();
+            Notification.show("Sesi kelas tersimpan!", 2500, Notification.Position.TOP_CENTER)
+                    .addThemeVariants(NotificationVariant.LUMO_SUCCESS);
+        } catch (Exception ex) {
+            Notification.show(ex.getMessage(), 3000, Notification.Position.TOP_CENTER)
+                    .addThemeVariants(NotificationVariant.LUMO_ERROR);
+        }
     }
 
     private void openCheckInDialog(ClassSession session) {
@@ -320,13 +350,12 @@ public class DashboardView extends VerticalLayout {
         noteArea.setWidthFull();
 
         AtomicReference<String> proofUrl = new AtomicReference<>(null);
-        MemoryBuffer buffer = new MemoryBuffer();
-        Upload upload = new Upload(buffer);
-        upload.setAcceptedFileTypes("image/jpeg", "image/png", "image/webp");
-        upload.addSucceededListener(ev -> {
-            proofUrl.set(fileStorage.store(buffer.getInputStream(), ev.getFileName()));
-            Notification.show("Bukti foto berhasil diunggah!", 2000, Notification.Position.TOP_CENTER);
-        });
+        UI uploadUi = UI.getCurrent();
+        Upload upload = new Upload(UploadHandler.inMemory((metadata, content) -> {
+            proofUrl.set(fileStorage.store(new ByteArrayInputStream(content), metadata.fileName()));
+            uploadUi.access(() -> Notification.show("Bukti foto berhasil diunggah!", 2000, Notification.Position.TOP_CENTER));
+        }));
+        upload.setAcceptedMimeTypes("image/jpeg", "image/png", "image/webp");
 
         Button submitBtn = new Button("Kirim Kehadiran", e -> {
             try {
@@ -362,7 +391,7 @@ public class DashboardView extends VerticalLayout {
                 createMetricCard("Sesi Di Bawah Target", String.valueOf(summary.lowAttendanceSessions()), "#b91c1c")
         );
 
-        Boolean openFilter = switch (statusFilter.getValue() != null ? statusFilter.getValue() : "Semua Status") {
+        Boolean openFilter = switch (statusFilter.getValue() != null ? statusFilter.getValue() : ALL_STATUSES) {
             case "Dibuka" -> Boolean.TRUE;
             case "Ditutup" -> Boolean.FALSE;
             default -> null;
@@ -376,13 +405,13 @@ public class DashboardView extends VerticalLayout {
         card.setPadding(true);
         card.setSpacing(false);
         card.getStyle()
-                .set("background", "#ffffff")
-                .set("border-radius", "12px")
+                .set(STYLE_BACKGROUND, WHITE)
+                .set(STYLE_BORDER_RADIUS, "12px")
                 .set("box-shadow", "0 2px 6px rgba(15,23,42,0.05)");
         Span lbl = new Span(label);
-        lbl.getStyle().set("font-size", "0.85rem").set("color", "#64748b");
+        lbl.getStyle().set("font-size", "0.85rem").set(STYLE_COLOR, "#64748b");
         H2 val = new H2(value);
-        val.getStyle().set("margin", "4px 0 0 0").set("color", color);
+        val.getStyle().set("margin", "4px 0 0 0").set(STYLE_COLOR, color);
         card.add(lbl, val);
         return card;
     }

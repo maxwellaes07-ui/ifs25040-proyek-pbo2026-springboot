@@ -23,4 +23,5 @@ vaadin:
 
 app:
   root-password: ${ROOT_PASSWORD:}
+  legacy-root-password: ${LEGACY_ROOT_PASSWORD:}
   seed-demo-data: false

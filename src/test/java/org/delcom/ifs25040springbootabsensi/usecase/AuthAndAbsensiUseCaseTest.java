@@ -139,7 +139,7 @@ class AuthAndAbsensiUseCaseTest {
     }
 
     @Test
-    void testAuthRegisterLoginAndProfileUpdate() {
+    void testRegisterValidatesAndStoresNormalizedCredentials() {
         assertThrows(ValidationException.class, () -> authUseCase.register("", "11S25040", "Max", "12345678", Role.USER));
         assertThrows(ValidationException.class, () -> authUseCase.register(null, "11S25040", "Max", "12345678", Role.USER));
         assertThrows(ValidationException.class, () -> authUseCase.register("max", "11S25040", "", "12345678", Role.USER));
@@ -151,9 +151,12 @@ class AuthAndAbsensiUseCaseTest {
         assertEquals(Role.USER, registered.getRole());
         assertEquals("-", registered.getNim());
         assertTrue(registered.getPasswordHash().startsWith("$2"));
-
         assertThrows(ValidationException.class, () -> authUseCase.register("11s25040", "11S25040", "Dup", "password123", Role.USER));
+    }
 
+    @Test
+    void testLoginValidatesCredentials() {
+        authUseCase.register("11s25040", null, "Maxwell Simbolon", "password123", Role.USER);
         assertThrows(ValidationException.class, () -> authUseCase.login(null, "password123"));
         assertThrows(ValidationException.class, () -> authUseCase.login("", "password123"));
         assertThrows(ValidationException.class, () -> authUseCase.login("11s25040", null));
@@ -163,20 +166,19 @@ class AuthAndAbsensiUseCaseTest {
 
         User loggedIn = authUseCase.login("11S25040", "password123");
         assertEquals("Maxwell Simbolon", loggedIn.getFullName());
+    }
 
-        authUseCase.seedRootAdmin("admin", "Dosen", "test-root-password-25");
-        authUseCase.seedRootAdmin("admin", "Dosen", "test-root-password-25");
-        assertEquals(2, authUseCase.getAllUsers().size());
-
-        User blankNimUser = authUseCase.register("blank-nim", " ", "Blank NIM", "password123", Role.USER);
-        assertEquals("-", blankNimUser.getNim());
-
+    @Test
+    void testProfileUpdateValidationAndOptionalFields() {
+        User registered = authUseCase.register("11s25040", null, "Maxwell Simbolon", "password123", null);
         assertThrows(EntityNotFoundException.class, () -> authUseCase.updateProfile(999, "A", "1", null, null));
         assertThrows(ValidationException.class, () -> authUseCase.updateProfile(registered.getId(), "", "1", null, null));
         assertThrows(ValidationException.class, () -> authUseCase.updateProfile(registered.getId(), null, "1", null, null));
         assertThrows(ValidationException.class, () -> authUseCase.updateProfile(registered.getId(), "Max", "1", "123", null));
 
-        User updated = authUseCase.updateProfile(registered.getId(), "Maxwell Updated", "11S25040", "newpass1234", "/uploads/pic.png");
+        User updated = authUseCase.updateProfile(
+                registered.getId(), "Maxwell Updated", "11S25040", "newpass1234", "/uploads/pic.png"
+        );
         assertEquals("11S25040", updated.getNim());
         assertEquals("/uploads/pic.png", updated.getPhotoPath());
 
@@ -188,29 +190,50 @@ class AuthAndAbsensiUseCaseTest {
     }
 
     @Test
-    void testSeedRootAdminReplacesLegacyDefaultPassword() {
-        authUseCase.register("admin", "DOSEN-PBO", "Dosen", "admin12345", Role.ADMIN);
+    void testSeedRootAdminIsIdempotent() {
+        authUseCase.seedRootAdmin("admin", "Dosen", "test-root-password-25", "");
+        authUseCase.seedRootAdmin("admin", "Dosen", "test-root-password-25", "");
+        assertEquals(1, authUseCase.getAllUsers().size());
+    }
 
-        authUseCase.seedRootAdmin("admin", "Dosen", "new-root-password-25");
+    @Test
+    void testSeedRootAdminReplacesConfiguredLegacyPassword() {
+        String legacyPassword = "legacy-root-password-2026";
+        authUseCase.register("admin", "DOSEN-PBO", "Dosen", legacyPassword, Role.ADMIN);
+
+        authUseCase.seedRootAdmin("admin", "Dosen", "new-root-password-25", legacyPassword);
 
         assertEquals(Role.ADMIN, authUseCase.login("admin", "new-root-password-25").getRole());
-        assertThrows(ValidationException.class, () -> authUseCase.login("admin", "admin12345"));
+        assertThrows(ValidationException.class, () -> authUseCase.login("admin", legacyPassword));
         assertThrows(
                 ValidationException.class,
-                () -> authUseCase.seedRootAdmin("unused", "Dosen", "short-pass")
+                () -> authUseCase.seedRootAdmin("unused", "Dosen", "short-pass", "")
         );
         assertThrows(
                 ValidationException.class,
-                () -> authUseCase.seedRootAdmin(" ", "Dosen", "new-root-password-25")
+                () -> authUseCase.seedRootAdmin(" ", "Dosen", "new-root-password-25", "")
         );
         assertThrows(
                 ValidationException.class,
-                () -> authUseCase.seedRootAdmin(null, "Dosen", "new-root-password-25")
+                () -> authUseCase.seedRootAdmin(null, "Dosen", "new-root-password-25", "")
         );
         assertThrows(
                 ValidationException.class,
-                () -> authUseCase.seedRootAdmin("unused", "Dosen", null)
+                () -> authUseCase.seedRootAdmin("unused", "Dosen", null, "")
         );
+    }
+
+    @Test
+    void testSeedRootAdminDoesNotChangeExistingPasswordWithoutLegacyPassword() {
+        String existingPassword = "existing-root-password-25";
+        authUseCase.register("admin", "DOSEN-PBO", "Dosen", existingPassword, Role.ADMIN);
+
+        authUseCase.seedRootAdmin("admin", "Dosen", "new-root-password-25", "different-legacy-password");
+        authUseCase.seedRootAdmin("admin", "Dosen", "new-root-password-25", null);
+        authUseCase.seedRootAdmin("admin", "Dosen", "new-root-password-25", "");
+
+        assertEquals(Role.ADMIN, authUseCase.login("admin", existingPassword).getRole());
+        assertThrows(ValidationException.class, () -> authUseCase.login("admin", "new-root-password-25"));
     }
 
     @Test
@@ -219,24 +242,25 @@ class AuthAndAbsensiUseCaseTest {
 
         assertThrows(
                 ValidationException.class,
-                () -> authUseCase.seedRootAdmin("admin", "Dosen", "new-root-password-25")
+                () -> authUseCase.seedRootAdmin("admin", "Dosen", "new-root-password-25", "")
         );
     }
 
     @Test
-    void testSessionAttendanceAndAiFlow() {
-        User mhs = authUseCase.register("11s25040", "11S25040", "Maxwell", "password123", Role.USER);
+    void testSessionValidationListingAndUpdates() {
+        assertThrows(ValidationException.class, () -> absensiUseCase.createSession(null));
+        assertThrows(ValidationException.class, () -> absensiUseCase.createSession(sessionDraft("", "M1", "T", LocalDate.now(), 10, true, null)));
+        assertThrows(ValidationException.class, () -> absensiUseCase.createSession(sessionDraft(null, "M1", "T", LocalDate.now(), 10, true, null)));
+        assertThrows(ValidationException.class, () -> absensiUseCase.createSession(sessionDraft("PBO", "", "T", LocalDate.now(), 10, true, null)));
+        assertThrows(ValidationException.class, () -> absensiUseCase.createSession(sessionDraft("PBO", null, "T", LocalDate.now(), 10, true, null)));
+        assertThrows(ValidationException.class, () -> absensiUseCase.createSession(sessionDraft("PBO", "M1", "", LocalDate.now(), 10, true, null)));
+        assertThrows(ValidationException.class, () -> absensiUseCase.createSession(sessionDraft("PBO", "M1", null, LocalDate.now(), 10, true, null)));
+        assertThrows(ValidationException.class, () -> absensiUseCase.createSession(sessionDraft("PBO", "M1", "T", LocalDate.now(), -1, true, null)));
 
-        assertThrows(ValidationException.class, () -> absensiUseCase.createSession("", "M1", "T", LocalDate.now(), 10, true, null));
-        assertThrows(ValidationException.class, () -> absensiUseCase.createSession(null, "M1", "T", LocalDate.now(), 10, true, null));
-        assertThrows(ValidationException.class, () -> absensiUseCase.createSession("PBO", "", "T", LocalDate.now(), 10, true, null));
-        assertThrows(ValidationException.class, () -> absensiUseCase.createSession("PBO", null, "T", LocalDate.now(), 10, true, null));
-        assertThrows(ValidationException.class, () -> absensiUseCase.createSession("PBO", "M1", "", LocalDate.now(), 10, true, null));
-        assertThrows(ValidationException.class, () -> absensiUseCase.createSession("PBO", "M1", null, LocalDate.now(), 10, true, null));
-        assertThrows(ValidationException.class, () -> absensiUseCase.createSession("PBO", "M1", "T", LocalDate.now(), -1, true, null));
-
-        ClassSession s1 = absensiUseCase.createSession("PBO", "Pertemuan 1", "Clean Architecture", null, 1, true, null);
-        ClassSession s2 = absensiUseCase.createSession("Basis Data", "Pertemuan 2", "SQL Server", LocalDate.now(), 2, false, "/uploads/b.png");
+        ClassSession s1 = absensiUseCase.createSession(
+                sessionDraft("PBO", "Pertemuan 1", "Clean Architecture", null, 1, true, null));
+        ClassSession s2 = absensiUseCase.createSession(
+                sessionDraft("Basis Data", "Pertemuan 2", "SQL Server", LocalDate.now(), 2, false, "/uploads/b.png"));
 
         assertEquals(2, absensiUseCase.listSessions(null, null, true).size());
         assertEquals(1, absensiUseCase.listSessions("clean", Boolean.TRUE, false).size());
@@ -245,46 +269,85 @@ class AuthAndAbsensiUseCaseTest {
         assertTrue(absensiUseCase.listSessions("not-found", null, true).isEmpty());
         assertTrue(absensiUseCase.listSessions("clean", Boolean.FALSE, false).isEmpty());
 
-        assertThrows(EntityNotFoundException.class, () -> absensiUseCase.updateSession(999, "A", "B", "C", LocalDate.now(), 1, true, null));
-        ClassSession updatedS2 = absensiUseCase.updateSession(s2.getId(), "Basis Data", "Pertemuan 2 Rev", "T-SQL", null, 1, false, "/uploads/new.png");
+        ClassSession changes = sessionDraft(
+                "Basis Data", "Pertemuan 2 Rev", "T-SQL", null, 1, false, "/uploads/new.png"
+        );
+        assertThrows(EntityNotFoundException.class, () -> absensiUseCase.updateSession(999, changes));
+        assertThrows(ValidationException.class, () -> absensiUseCase.updateSession(s2.getId(), null));
+        ClassSession updatedS2 = absensiUseCase.updateSession(s2.getId(), changes);
         assertEquals("Pertemuan 2 Rev", updatedS2.getMeetingTitle());
-        absensiUseCase.updateSession(s2.getId(), "Basis Data", "Pertemuan 2 Rev", "T-SQL", LocalDate.now(), 1, false, "");
-        absensiUseCase.updateSession(s2.getId(), "Basis Data", "Pertemuan 2 Rev", "T-SQL", null, 1, false, null);
+        absensiUseCase.updateSession(s2.getId(), sessionDraft(
+                "Basis Data", "Pertemuan 2 Rev", "T-SQL", LocalDate.now(), 1, false, ""
+        ));
+        absensiUseCase.updateSession(s2.getId(), sessionDraft(
+                "Basis Data", "Pertemuan 2 Rev", "T-SQL", null, 1, false, null
+        ));
+        assertEquals(LocalDate.now(), s1.getSessionDate());
+    }
 
-        assertThrows(EntityNotFoundException.class, () -> absensiUseCase.submitAttendance(999, mhs.getId(), AttendanceStatus.HADIR, "", null, false));
-        assertThrows(ValidationException.class, () -> absensiUseCase.submitAttendance(s2.getId(), mhs.getId(), AttendanceStatus.HADIR, "", null, false));
-        assertThrows(EntityNotFoundException.class, () -> absensiUseCase.submitAttendance(s1.getId(), 999, AttendanceStatus.HADIR, "", null, false));
-        assertThrows(ValidationException.class, () -> absensiUseCase.submitAttendance(s1.getId(), mhs.getId(), null, "", null, false));
+    @Test
+    void testAttendanceSubmissionAndSummary() {
+        User student = authUseCase.register("11s25040", "11S25040", "Maxwell", "password123", Role.USER);
+        ClassSession openSession = absensiUseCase.createSession(
+                sessionDraft("PBO", "Pertemuan 1", "Clean Architecture", null, 1, true, null));
+        ClassSession closedSession = absensiUseCase.createSession(
+                sessionDraft("Basis Data", "Pertemuan 2", "SQL Server", LocalDate.now(), 2, false, "/uploads/b.png"));
 
-        AttendanceRecord rec = absensiUseCase.submitAttendance(s1.getId(), mhs.getId(), AttendanceStatus.HADIR, "Hadir", "/uploads/proof.png", false);
-        assertNotNull(rec.getId());
-        AttendanceRecord recUpdate = absensiUseCase.submitAttendance(s1.getId(), mhs.getId(), AttendanceStatus.IZIN, null, "", false);
-        assertEquals(rec.getId(), recUpdate.getId());
-        assertEquals("/uploads/proof.png", recUpdate.getProofPath());
+        assertThrows(EntityNotFoundException.class, () -> absensiUseCase.submitAttendance(999, student.getId(), AttendanceStatus.HADIR, "", null, false));
+        assertThrows(ValidationException.class, () -> absensiUseCase.submitAttendance(closedSession.getId(), student.getId(), AttendanceStatus.HADIR, "", null, false));
+        assertThrows(EntityNotFoundException.class, () -> absensiUseCase.submitAttendance(openSession.getId(), 999, AttendanceStatus.HADIR, "", null, false));
+        assertThrows(ValidationException.class, () -> absensiUseCase.submitAttendance(openSession.getId(), student.getId(), null, "", null, false));
 
-        assertEquals(1, absensiUseCase.getAllRecords().size());
-        assertEquals(1, absensiUseCase.getRecordsByUser(mhs.getId()).size());
-        assertEquals(1, absensiUseCase.getRecordsBySession(s1.getId()).size());
+        AttendanceRecord record = absensiUseCase.submitAttendance(
+                openSession.getId(), student.getId(), AttendanceStatus.HADIR, "Hadir", "/uploads/proof.png", false
+        );
+        assertNotNull(record.getId());
+        AttendanceRecord updated = absensiUseCase.submitAttendance(
+                openSession.getId(), student.getId(), AttendanceStatus.IZIN, null, "", false
+        );
+        assertEquals(record.getId(), updated.getId());
+        assertEquals("/uploads/proof.png", updated.getProofPath());
 
-        AttendanceRecord closedSessionRecord = absensiUseCase.submitAttendance(
-                s2.getId(), mhs.getId(), AttendanceStatus.HADIR, "Hadir", null, true);
+        absensiUseCase.submitAttendance(
+                openSession.getId(), student.getId(), AttendanceStatus.HADIR, "Hadir", null, false
+        );
+        absensiUseCase.submitAttendance(
+                closedSession.getId(), student.getId(), AttendanceStatus.HADIR, "Hadir", null, true
+        );
         AttendanceSummary summary = absensiUseCase.getSummary();
         assertEquals(2, summary.totalSessions());
         assertEquals(1, summary.openSessions());
         assertEquals(2, summary.totalRecords());
         assertEquals(1, summary.lowAttendanceSessions());
+        assertEquals(2, absensiUseCase.getAllRecords().size());
+        assertEquals(2, absensiUseCase.getRecordsByUser(student.getId()).size());
+        assertEquals(1, absensiUseCase.getRecordsBySession(openSession.getId()).size());
+    }
 
-        assertEquals("DIBUKA", presenter.formatSessionStatus(s1));
-        assertEquals("DITUTUP", presenter.formatSessionStatus(s2));
-        assertTrue(presenter.formatSessionAttendanceProgress(s1, absensiUseCase.getAllRecords()).contains("Di bawah target"));
+    @Test
+    void testPresenterStatusAndAttendanceProgress() {
+        User student = authUseCase.register("11s25040", "11S25040", "Maxwell", "password123", Role.USER);
+        ClassSession session = absensiUseCase.createSession(
+                sessionDraft("PBO", "Pertemuan 1", "Clean Architecture", null, 1, true, null));
+        ClassSession closedSession = absensiUseCase.createSession(
+                sessionDraft("Basis Data", "Pertemuan 2", "SQL Server", LocalDate.now(), 2, false, null));
+
+        assertEquals("DIBUKA", presenter.formatSessionStatus(session));
+        assertEquals("DITUTUP", presenter.formatSessionStatus(closedSession));
+        assertTrue(presenter.formatSessionAttendanceProgress(session, absensiUseCase.getAllRecords())
+                .contains("Di bawah target"));
         assertEquals("HADIR", presenter.formatStatusBadge(AttendanceStatus.HADIR));
         assertEquals("IZIN", presenter.formatStatusBadge(AttendanceStatus.IZIN));
         assertEquals("SAKIT", presenter.formatStatusBadge(AttendanceStatus.SAKIT));
         assertEquals("ALPA", presenter.formatStatusBadge(AttendanceStatus.ALPA));
 
-        absensiUseCase.submitAttendance(s1.getId(), mhs.getId(), AttendanceStatus.HADIR, "OK", null, false);
-        assertTrue(presenter.formatSessionAttendanceProgress(s1, absensiUseCase.getAllRecords()).contains("Tercapai"));
+        absensiUseCase.submitAttendance(session.getId(), student.getId(), AttendanceStatus.HADIR, "OK", null, false);
+        assertTrue(presenter.formatSessionAttendanceProgress(session, absensiUseCase.getAllRecords())
+                .contains("Tercapai"));
+    }
 
+    @Test
+    void testAiSuggestionValidationAndApplication() {
         assertThrows(ValidationException.class, () -> absensiUseCase.generateAiSuggestions(""));
         assertThrows(ValidationException.class, () -> absensiUseCase.generateAiSuggestions(null));
         List<AiSessionSuggestion> suggestions = absensiUseCase.generateAiSuggestions("Buatkan sesi evaluasi");
@@ -292,13 +355,37 @@ class AuthAndAbsensiUseCaseTest {
         assertEquals(0, absensiUseCase.applyAiSuggestions(null));
         assertEquals(0, absensiUseCase.applyAiSuggestions(List.of()));
         assertEquals(1, absensiUseCase.applyAiSuggestions(suggestions));
+        assertEquals(1, absensiUseCase.listSessions(null, null, true).size());
+    }
+
+    @Test
+    void testDeleteRecordsAndSessions() {
+        User student = authUseCase.register("11s25040", "11S25040", "Maxwell", "password123", Role.USER);
+        ClassSession session = absensiUseCase.createSession(
+                sessionDraft("PBO", "Pertemuan 1", "Clean Architecture", null, 1, true, null));
+        AttendanceRecord record = absensiUseCase.submitAttendance(
+                session.getId(), student.getId(), AttendanceStatus.HADIR, "Hadir", null, false
+        );
 
         assertThrows(EntityNotFoundException.class, () -> absensiUseCase.deleteRecord(999));
-        absensiUseCase.deleteRecord(rec.getId());
-        absensiUseCase.deleteRecord(closedSessionRecord.getId());
-        assertEquals(0, absensiUseCase.getAllRecords().size());
-
         assertThrows(EntityNotFoundException.class, () -> absensiUseCase.deleteSession(999));
-        absensiUseCase.deleteSession(s1.getId());
+        absensiUseCase.deleteRecord(record.getId());
+        assertEquals(0, absensiUseCase.getAllRecords().size());
+        absensiUseCase.deleteSession(session.getId());
+        assertTrue(absensiUseCase.listSessions(null, null, true).isEmpty());
+    }
+
+    private static ClassSession sessionDraft(String courseName, String meetingTitle, String topic,
+                                            LocalDate sessionDate, int targetAttendance, boolean open,
+                                            String bannerPath) {
+        ClassSession draft = new ClassSession();
+        draft.setCourseName(courseName);
+        draft.setMeetingTitle(meetingTitle);
+        draft.setTopic(topic);
+        draft.setSessionDate(sessionDate);
+        draft.setTargetAttendance(targetAttendance);
+        draft.setOpen(open);
+        draft.setBannerPath(bannerPath);
+        return draft;
     }
 }

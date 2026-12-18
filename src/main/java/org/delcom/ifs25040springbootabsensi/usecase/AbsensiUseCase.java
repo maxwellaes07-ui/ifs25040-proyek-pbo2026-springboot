@@ -15,6 +15,8 @@ import java.util.List;
 import java.util.Optional;
 
 public class AbsensiUseCase {
+    private static final String SESSION_NOT_FOUND = "Sesi kelas tidak ditemukan.";
+
     private final IClassSessionRepository sessionRepository;
     private final IAttendanceRecordRepository recordRepository;
     private final IUserRepository userRepository;
@@ -30,59 +32,58 @@ public class AbsensiUseCase {
         this.aiService = aiService;
     }
 
-    public ClassSession createSession(String courseName, String meetingTitle, String topic,
-                                      LocalDate sessionDate, int targetAttendance, boolean open, String bannerPath) {
-        validateSessionInput(courseName, meetingTitle, topic, targetAttendance);
-        ClassSession session = new ClassSession(
-                null,
-                courseName.trim(),
-                meetingTitle.trim(),
-                topic.trim(),
-                sessionDate != null ? sessionDate : LocalDate.now(),
-                targetAttendance,
-                open,
-                bannerPath,
-                LocalDateTime.now()
-        );
+    public ClassSession createSession(ClassSession sessionDraft) {
+        validateSessionInput(sessionDraft);
+        ClassSession session = new ClassSession();
+        session.setCourseName(sessionDraft.getCourseName().trim());
+        session.setMeetingTitle(sessionDraft.getMeetingTitle().trim());
+        session.setTopic(sessionDraft.getTopic().trim());
+        session.setSessionDate(sessionDraft.getSessionDate() != null ? sessionDraft.getSessionDate() : LocalDate.now());
+        session.setTargetAttendance(sessionDraft.getTargetAttendance());
+        session.setOpen(sessionDraft.isOpen());
+        session.setBannerPath(sessionDraft.getBannerPath());
+        session.setUpdatedAt(LocalDateTime.now());
         return sessionRepository.save(session);
     }
 
-    public ClassSession updateSession(Integer id, String courseName, String meetingTitle, String topic,
-                                      LocalDate sessionDate, int targetAttendance, boolean open, String bannerPath) {
+    public ClassSession updateSession(Integer id, ClassSession changes) {
         ClassSession existing = sessionRepository.findById(id)
-                .orElseThrow(() -> new EntityNotFoundException("Sesi kelas tidak ditemukan."));
-        validateSessionInput(courseName, meetingTitle, topic, targetAttendance);
-        existing.setCourseName(courseName.trim());
-        existing.setMeetingTitle(meetingTitle.trim());
-        existing.setTopic(topic.trim());
-        existing.setSessionDate(sessionDate != null ? sessionDate : existing.getSessionDate());
-        existing.setTargetAttendance(targetAttendance);
-        existing.setOpen(open);
-        if (bannerPath != null && !bannerPath.isBlank()) {
-            existing.setBannerPath(bannerPath);
+                .orElseThrow(() -> new EntityNotFoundException(SESSION_NOT_FOUND));
+        validateSessionInput(changes);
+        existing.setCourseName(changes.getCourseName().trim());
+        existing.setMeetingTitle(changes.getMeetingTitle().trim());
+        existing.setTopic(changes.getTopic().trim());
+        existing.setSessionDate(changes.getSessionDate() != null ? changes.getSessionDate() : existing.getSessionDate());
+        existing.setTargetAttendance(changes.getTargetAttendance());
+        existing.setOpen(changes.isOpen());
+        if (changes.getBannerPath() != null && !changes.getBannerPath().isBlank()) {
+            existing.setBannerPath(changes.getBannerPath());
         }
         existing.setUpdatedAt(LocalDateTime.now());
         return sessionRepository.update(existing);
     }
 
-    private void validateSessionInput(String courseName, String meetingTitle, String topic, int targetAttendance) {
-        if (courseName == null || courseName.isBlank()) {
+    private void validateSessionInput(ClassSession session) {
+        if (session == null) {
+            throw new ValidationException("Data sesi kelas wajib diisi.");
+        }
+        if (session.getCourseName() == null || session.getCourseName().isBlank()) {
             throw new ValidationException("Nama mata kuliah wajib diisi.");
         }
-        if (meetingTitle == null || meetingTitle.isBlank()) {
+        if (session.getMeetingTitle() == null || session.getMeetingTitle().isBlank()) {
             throw new ValidationException("Judul pertemuan wajib diisi.");
         }
-        if (topic == null || topic.isBlank()) {
+        if (session.getTopic() == null || session.getTopic().isBlank()) {
             throw new ValidationException("Topik bahasan wajib diisi.");
         }
-        if (targetAttendance < 0) {
+        if (session.getTargetAttendance() < 0) {
             throw new ValidationException("Target kehadiran minimal 0.");
         }
     }
 
     public void deleteSession(Integer id) {
         sessionRepository.findById(id)
-                .orElseThrow(() -> new EntityNotFoundException("Sesi kelas tidak ditemukan."));
+                .orElseThrow(() -> new EntityNotFoundException(SESSION_NOT_FOUND));
         sessionRepository.deleteById(id);
     }
 
@@ -108,7 +109,7 @@ public class AbsensiUseCase {
     public AttendanceRecord submitAttendance(Integer sessionId, Integer userId, AttendanceStatus status,
                                              String note, String proofPath, boolean bypassClosed) {
         ClassSession session = sessionRepository.findById(sessionId)
-                .orElseThrow(() -> new EntityNotFoundException("Sesi kelas tidak ditemukan."));
+                .orElseThrow(() -> new EntityNotFoundException(SESSION_NOT_FOUND));
         if (!session.isOpen() && !bypassClosed) {
             throw new ValidationException("Sesi absensi sudah ditutup (" + session.getMeetingTitle() + ").");
         }
@@ -119,7 +120,7 @@ public class AbsensiUseCase {
         }
 
         Optional<AttendanceRecord> existing = recordRepository.findBySessionAndUser(sessionId, userId);
-        AttendanceRecord record = new AttendanceRecord(
+        AttendanceRecord attendanceRecord = new AttendanceRecord(
                 existing.map(AttendanceRecord::getId).orElse(null),
                 sessionId,
                 userId,
@@ -128,11 +129,11 @@ public class AbsensiUseCase {
                 (proofPath != null && !proofPath.isBlank()) ? proofPath : existing.map(AttendanceRecord::getProofPath).orElse(null),
                 LocalDateTime.now()
         );
-        record.setStudentNim(user.getNim());
-        record.setStudentName(user.getFullName());
-        record.setCourseName(session.getCourseName());
-        record.setMeetingTitle(session.getMeetingTitle());
-        return recordRepository.save(record);
+        attendanceRecord.setStudentNim(user.getNim());
+        attendanceRecord.setStudentName(user.getFullName());
+        attendanceRecord.setCourseName(session.getCourseName());
+        attendanceRecord.setMeetingTitle(session.getMeetingTitle());
+        return recordRepository.save(attendanceRecord);
     }
 
     public void deleteRecord(Integer recordId) {
@@ -181,15 +182,14 @@ public class AbsensiUseCase {
         LocalDate base = LocalDate.now();
         for (int i = 0; i < suggestions.size(); i++) {
             AiSessionSuggestion s = suggestions.get(i);
-            createSession(
-                    s.courseName(),
-                    s.meetingTitle(),
-                    s.topic() + " — " + s.reason(),
-                    base.plusDays(i * 7L),
-                    Math.max(1, s.targetAttendance()),
-                    true,
-                    null
-            );
+            ClassSession session = new ClassSession();
+            session.setCourseName(s.courseName());
+            session.setMeetingTitle(s.meetingTitle());
+            session.setTopic(s.topic() + " — " + s.reason());
+            session.setSessionDate(base.plusDays(i * 7L));
+            session.setTargetAttendance(Math.max(1, s.targetAttendance()));
+            session.setOpen(true);
+            createSession(session);
             applied++;
         }
         return applied;

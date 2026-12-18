@@ -17,17 +17,19 @@ import java.util.Optional;
 public class JdbcClassSessionRepository implements IClassSessionRepository {
     private final JdbcTemplate jdbcTemplate;
 
-    private final RowMapper<ClassSession> rowMapper = (rs, rowNum) -> new ClassSession(
-            rs.getInt("id"),
-            rs.getString("course_name"),
-            rs.getString("meeting_title"),
-            rs.getString("topic"),
-            rs.getDate("session_date").toLocalDate(),
-            rs.getInt("target_attendance"),
-            rs.getBoolean("is_open"),
-            rs.getString("banner_path"),
-            rs.getTimestamp("updated_at").toLocalDateTime()
-    );
+    private final RowMapper<ClassSession> rowMapper = (rs, rowNum) -> {
+        ClassSession session = new ClassSession();
+        session.setId(rs.getInt("id"));
+        session.setCourseName(rs.getString("course_name"));
+        session.setMeetingTitle(rs.getString("meeting_title"));
+        session.setTopic(rs.getString("topic"));
+        session.setSessionDate(rs.getDate("session_date").toLocalDate());
+        session.setTargetAttendance(rs.getInt("target_attendance"));
+        session.setOpen(rs.getBoolean("is_open"));
+        session.setBannerPath(rs.getString("banner_path"));
+        session.setUpdatedAt(rs.getTimestamp("updated_at").toLocalDateTime());
+        return session;
+    };
 
     public JdbcClassSessionRepository(JdbcTemplate jdbcTemplate) {
         this.jdbcTemplate = jdbcTemplate;
@@ -50,7 +52,7 @@ public class JdbcClassSessionRepository implements IClassSessionRepository {
             ps.setTimestamp(8, Timestamp.valueOf(session.getUpdatedAt()));
             return ps;
         }, keyHolder);
-        Number key = (Number) keyHolder.getKeys().get("id");
+        Number key = GeneratedKeySupport.requiredId(keyHolder, "class session");
         session.setId(key.intValue());
         return session;
     }

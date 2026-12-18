@@ -47,33 +47,33 @@ public class JdbcAttendanceRecordRepository implements IAttendanceRecordReposito
     }
 
     @Override
-    public AttendanceRecord save(AttendanceRecord record) {
-        if (record.getId() != null) {
+    public AttendanceRecord save(AttendanceRecord attendanceRecord) {
+        if (attendanceRecord.getId() != null) {
             jdbcTemplate.update(
                     "UPDATE attendance_records SET status = ?, note = ?, proof_path = ?, created_at = ? WHERE id = ?",
-                    record.getStatus().name(),
-                    record.getNote(),
-                    record.getProofPath(),
-                    Timestamp.valueOf(record.getCreatedAt()),
-                    record.getId()
+                    attendanceRecord.getStatus().name(),
+                    attendanceRecord.getNote(),
+                    attendanceRecord.getProofPath(),
+                    Timestamp.valueOf(attendanceRecord.getCreatedAt()),
+                    attendanceRecord.getId()
             );
-            return record;
+            return attendanceRecord;
         }
         String sql = "INSERT INTO attendance_records (session_id, user_id, status, note, proof_path, created_at) VALUES (?, ?, ?, ?, ?, ?)";
         KeyHolder keyHolder = new GeneratedKeyHolder();
         jdbcTemplate.update(con -> {
             PreparedStatement ps = con.prepareStatement(sql, Statement.RETURN_GENERATED_KEYS);
-            ps.setInt(1, record.getSessionId());
-            ps.setInt(2, record.getUserId());
-            ps.setString(3, record.getStatus().name());
-            ps.setString(4, record.getNote());
-            ps.setString(5, record.getProofPath());
-            ps.setTimestamp(6, Timestamp.valueOf(record.getCreatedAt()));
+            ps.setInt(1, attendanceRecord.getSessionId());
+            ps.setInt(2, attendanceRecord.getUserId());
+            ps.setString(3, attendanceRecord.getStatus().name());
+            ps.setString(4, attendanceRecord.getNote());
+            ps.setString(5, attendanceRecord.getProofPath());
+            ps.setTimestamp(6, Timestamp.valueOf(attendanceRecord.getCreatedAt()));
             return ps;
         }, keyHolder);
-        Number key = (Number) keyHolder.getKeys().get("id");
-        record.setId(key.intValue());
-        return record;
+        Number key = GeneratedKeySupport.requiredId(keyHolder, "attendance record");
+        attendanceRecord.setId(key.intValue());
+        return attendanceRecord;
     }
 
     @Override

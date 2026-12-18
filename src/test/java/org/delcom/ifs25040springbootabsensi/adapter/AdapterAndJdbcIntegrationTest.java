@@ -1,5 +1,6 @@
 package org.delcom.ifs25040springbootabsensi.adapter;
 
+import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import org.delcom.ifs25040springbootabsensi.adapter.ai.OpenAiAbsensiAdapter;
 import org.delcom.ifs25040springbootabsensi.adapter.repository.JdbcAttendanceRecordRepository;
@@ -26,6 +27,7 @@ import org.springframework.jdbc.datasource.DriverManagerDataSource;
 import java.io.ByteArrayInputStream;
 import java.io.IOException;
 import java.io.InputStream;
+import java.io.UncheckedIOException;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
@@ -64,7 +66,6 @@ class AdapterAndJdbcIntegrationTest {
         ds.setPassword("");
 
         jdbcTemplate = new JdbcTemplate(ds);
-        new DatabaseInitializer();
         DatabaseInitializer.initSchema(jdbcTemplate);
         userRepo = new JdbcUserRepository(jdbcTemplate);
         sessionRepo = new JdbcClassSessionRepository(jdbcTemplate);
@@ -79,11 +80,11 @@ class AdapterAndJdbcIntegrationTest {
         SeedDataUseCase seeder = new SeedDataUseCase(auth, absensi, userRepo, sessionRepo, recordRepo);
 
         seeder.seedIfEmpty(
-                "admin", "Dosen PBO", "integration-root-secret-2026", true, "integration-student-test-pass"
+                "admin", "Dosen PBO", "integration-root-secret-2026", true, "integration-student-test-pass", ""
         );
         // Idempotent second call
         seeder.seedIfEmpty(
-                "admin", "Dosen PBO", "integration-root-secret-2026", true, "integration-student-test-pass"
+                "admin", "Dosen PBO", "integration-root-secret-2026", true, "integration-student-test-pass", ""
         );
 
         assertEquals(57, userRepo.findAll().size());
@@ -126,7 +127,7 @@ class AdapterAndJdbcIntegrationTest {
         AbsensiUseCase absensi = new AbsensiUseCase(sessionRepo, recordRepo, userRepo, ai);
         SeedDataUseCase seeder = new SeedDataUseCase(auth, absensi, userRepo, sessionRepo, recordRepo);
 
-        seeder.seedIfEmpty("admin", "Dosen PBO", "production-root-secret-2026", false, "");
+        seeder.seedIfEmpty("admin", "Dosen PBO", "production-root-secret-2026", false, "", "");
 
         assertEquals(1, userRepo.findAll().size());
         assertEquals("admin", userRepo.findAll().get(0).getUsername());
@@ -134,11 +135,11 @@ class AdapterAndJdbcIntegrationTest {
         assertTrue(recordRepo.findAll().isEmpty());
         assertThrows(
                 IllegalArgumentException.class,
-                () -> seeder.seedIfEmpty("admin", "Dosen PBO", "production-root-secret-2026", true, "short")
+                () -> seeder.seedIfEmpty("admin", "Dosen PBO", "production-root-secret-2026", true, "short", "")
         );
         assertThrows(
                 IllegalArgumentException.class,
-                () -> seeder.seedIfEmpty("admin", "Dosen PBO", "production-root-secret-2026", true, null)
+                () -> seeder.seedIfEmpty("admin", "Dosen PBO", "production-root-secret-2026", true, null, "")
         );
     }
 
@@ -189,8 +190,7 @@ class AdapterAndJdbcIntegrationTest {
         Files.writeString(envFile, environmentKey + "=should-not-override");
         DotenvLoader.loadIfPresent(envFile);
         assertNull(System.getProperty(environmentKey));
-        new DotenvLoader();
-        assertDoesNotThrow(() -> DotenvLoader.loadIfPresent(tempDir));
+        assertThrows(UncheckedIOException.class, () -> DotenvLoader.loadIfPresent(tempDir));
         System.clearProperty("TEST_CUSTOM_KEY");
         System.clearProperty("TEST_SINGLE");
         System.clearProperty("TEST_UNQUOTED");
@@ -210,9 +210,14 @@ class AdapterAndJdbcIntegrationTest {
         String aiContent = """
                 [{"courseName":"PBO","meetingTitle":"M9","topic":"Testing","targetAttendance":55,"reason":"AI"}]
                 """.trim();
+        String formattedContent = """
+                ```json
+                %s
+                ```
+                """.formatted(aiContent).trim();
         String responseBody = new ObjectMapper().writeValueAsString(Map.of(
                 "choices", List.of(Map.of(
-                        "message", Map.of("content", "```json\n" + aiContent + "\n```")
+                        "message", Map.of("content", formattedContent)
                 ))
         ));
         when(okResponse.body()).thenReturn(responseBody);
@@ -238,6 +243,59 @@ class AdapterAndJdbcIntegrationTest {
         assertEquals(2, noKeyAdapter.suggestSessions("Test").size());
         OpenAiAbsensiAdapter blankKeyAdapter = new OpenAiAbsensiAdapter("https://api.openai.com/v1/chat/completions", "", "gpt-4o-mini");
         assertEquals(2, blankKeyAdapter.suggestSessions("Test").size());
+    }
+
+    @Test
+    void testOpenAiAdapterRestoresInterruptStatus() throws Exception {
+        HttpClient mockClient = mock(HttpClient.class);
+        when(mockClient.send(any(HttpRequest.class), any(HttpResponse.BodyHandler.class)))
+                .thenThrow(new InterruptedException("request cancelled"));
+        OpenAiAbsensiAdapter adapter = new OpenAiAbsensiAdapter(
+                "https://api.openai.com/v1/chat/completions", "sk-test", "gpt-4o-mini", mockClient, new ObjectMapper()
+        );
+
+        try {
+            assertEquals(2, adapter.suggestSessions("Testing interruption").size());
+            assertTrue(Thread.currentThread().isInterrupted());
+        } finally {
+            Thread.interrupted();
+        }
+    }
+
+    @Test
+    void testOpenAiAdapterHandlesSerializationAndInvalidResponses() throws Exception {
+        ObjectMapper brokenMapper = mock(ObjectMapper.class);
+        when(brokenMapper.writeValueAsString(any()))
+                .thenThrow(new JsonProcessingException("serialization failed") {});
+        OpenAiAbsensiAdapter serializationFailure = new OpenAiAbsensiAdapter(
+                "https://api.openai.com/v1/chat/completions", "sk-test", "gpt-4o-mini", mock(HttpClient.class), brokenMapper
+        );
+        assertThrows(IllegalStateException.class, () -> serializationFailure.suggestSessions("Testing serialization"));
+
+        HttpClient mockClient = mock(HttpClient.class);
+        HttpResponse<String> response = mock(HttpResponse.class);
+        when(response.statusCode()).thenReturn(200);
+        when(mockClient.send(any(HttpRequest.class), any(HttpResponse.BodyHandler.class))).thenReturn(response);
+        OpenAiAbsensiAdapter adapter = new OpenAiAbsensiAdapter(
+                "https://api.openai.com/v1/chat/completions", "sk-test", "gpt-4o-mini", mockClient, new ObjectMapper()
+        );
+        when(response.body()).thenReturn("not JSON");
+        assertEquals(2, adapter.suggestSessions("Testing malformed JSON").size());
+        when(response.body()).thenReturn("""
+                {"choices":[{"message":{"content":"{}"}}]}
+                """);
+        assertEquals(2, adapter.suggestSessions("Testing malformed response shape").size());
+        assertThrows(IllegalArgumentException.class, () -> adapter.parseAiJsonResponse(""));
+        assertThrows(IllegalArgumentException.class, () -> adapter.parseAiJsonResponse("{\"choices\":[]}"));
+        assertThrows(IllegalArgumentException.class, () -> adapter.parseAiJsonResponse("{\"choices\":\"invalid\"}"));
+        assertThrows(
+                IllegalArgumentException.class,
+                () -> adapter.parseAiJsonResponse("{\"choices\":[{\"message\":{\"content\":\" \"}}]}")
+        );
+        assertThrows(
+                IllegalArgumentException.class,
+                () -> adapter.parseAiJsonResponse("{\"choices\":[{\"message\":{\"content\":\"```json\\n```\"}}]}")
+        );
     }
 
     @Test
@@ -267,10 +325,10 @@ class AdapterAndJdbcIntegrationTest {
         AbsensiUseCase absensi = new AbsensiUseCase(sessions, records, users, prompt -> List.of());
         SeedDataUseCase seedData = new SeedDataUseCase(auth, absensi, users, sessions, records);
         seedData.seedIfEmpty(
-                "admin", "Admin", "integration-root-secret-2026", true, "integration-student-test-pass"
+                "admin", "Admin", "integration-root-secret-2026", true, "integration-student-test-pass", ""
         );
 
-        verify(records, times(SeedDataUseCase.IF25_STUDENTS.length * 4))
+        verify(records, times(56 * 4))
                 .findBySessionAndUser(any(Integer.class), any(Integer.class));
         verify(records, never()).save(any(AttendanceRecord.class));
     }

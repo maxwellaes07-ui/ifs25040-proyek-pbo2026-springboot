@@ -12,7 +12,7 @@ import static org.junit.jupiter.api.Assertions.*;
 class DomainEntityAndExceptionTest {
 
     @Test
-    void testEntitiesAndRecords() {
+    void testUserEntity() {
         User u = new User();
         u.setId(1);
         u.setUsername("ifs25040");
@@ -28,7 +28,10 @@ class DomainEntityAndExceptionTest {
         assertEquals("Maxwell Alexander", u.getFullName());
         assertEquals(Role.USER, u.getRole());
         assertEquals("/uploads/a.png", u.getPhotoPath());
+    }
 
+    @Test
+    void testClassSessionEntity() {
         LocalDate today = LocalDate.now();
         LocalDateTime now = LocalDateTime.now();
         ClassSession s = new ClassSession();
@@ -50,7 +53,11 @@ class DomainEntityAndExceptionTest {
         assertTrue(s.isOpen());
         assertEquals("/uploads/b.png", s.getBannerPath());
         assertEquals(now, s.getUpdatedAt());
+    }
 
+    @Test
+    void testAttendanceRecordEntity() {
+        LocalDateTime now = LocalDateTime.now();
         AttendanceRecord r = new AttendanceRecord();
         r.setId(5);
         r.setSessionId(10);
@@ -74,7 +81,10 @@ class DomainEntityAndExceptionTest {
         assertEquals("Maxwell", r.getStudentName());
         assertEquals("PBO", r.getCourseName());
         assertEquals("Pertemuan 1", r.getMeetingTitle());
+    }
 
+    @Test
+    void testSuggestionAndSummaryRecords() {
         AiSessionSuggestion ai = new AiSessionSuggestion("PBO", "M1", "Topic", 45, "Reason");
         assertEquals("PBO", ai.courseName());
         AttendanceSummary sum = new AttendanceSummary(4, 2, 100, 1);

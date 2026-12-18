@@ -16,20 +16,6 @@ public class ClassSession {
 
     public ClassSession() {}
 
-    public ClassSession(Integer id, String courseName, String meetingTitle, String topic,
-                        LocalDate sessionDate, int targetAttendance, boolean open,
-                        String bannerPath, LocalDateTime updatedAt) {
-        this.id = id;
-        this.courseName = courseName;
-        this.meetingTitle = meetingTitle;
-        this.topic = topic;
-        this.sessionDate = sessionDate;
-        this.targetAttendance = targetAttendance;
-        this.open = open;
-        this.bannerPath = bannerPath;
-        this.updatedAt = updatedAt;
-    }
-
     public Integer getId() { return id; }
     public void setId(Integer id) { this.id = id; }
     public String getCourseName() { return courseName; }

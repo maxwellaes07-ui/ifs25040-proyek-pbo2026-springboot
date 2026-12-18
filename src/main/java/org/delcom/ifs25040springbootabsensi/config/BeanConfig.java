@@ -93,10 +93,13 @@ public class BeanConfig {
                                            @Value("${ROOT_NAME:Dosen Pengampu PBO}") String rootName,
                                            @Value("${app.root-password:}") String rootPass,
                                            @Value("${app.seed-demo-data:false}") boolean seedDemoData,
-                                           @Value("${app.seed-demo-student-password:}") String demoStudentPassword) {
+                                           @Value("${app.seed-demo-student-password:}") String demoStudentPassword,
+                                           @Value("${app.legacy-root-password:}") String legacyRootPassword) {
         return args -> {
             DatabaseInitializer.initSchema(jdbcTemplate);
-            seedDataUseCase.seedIfEmpty(rootUser, rootName, rootPass, seedDemoData, demoStudentPassword);
+            seedDataUseCase.seedIfEmpty(
+                    rootUser, rootName, rootPass, seedDemoData, demoStudentPassword, legacyRootPassword
+            );
         };
     }
 }

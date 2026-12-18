@@ -11,7 +11,6 @@ import java.util.List;
 import java.util.Optional;
 
 public class AuthUseCase {
-    private static final String LEGACY_ROOT_PASSWORD = "admin12345";
     private final IUserRepository userRepository;
     private final IPasswordHasher passwordHasher;
 
@@ -58,7 +57,7 @@ public class AuthUseCase {
         return opt.get();
     }
 
-    public void seedRootAdmin(String username, String fullName, String rawPassword) {
+    public void seedRootAdmin(String username, String fullName, String rawPassword, String legacyPassword) {
         if (username == null || username.isBlank()) {
             throw new ValidationException("Username admin wajib diisi.");
         }
@@ -74,7 +73,8 @@ public class AuthUseCase {
             if (root.getRole() != Role.ADMIN) {
                 throw new ValidationException("Username admin seed sudah digunakan oleh akun non-admin.");
             }
-            if (passwordHasher.matches(LEGACY_ROOT_PASSWORD, root.getPasswordHash())) {
+            if (legacyPassword != null && !legacyPassword.isBlank()
+                    && passwordHasher.matches(legacyPassword, root.getPasswordHash())) {
                 String passwordHash = passwordHasher.hash(rawPassword);
                 userRepository.updateProfile(
                         root.getId(), root.getFullName(), root.getNim(), passwordHash, root.getPhotoPath()

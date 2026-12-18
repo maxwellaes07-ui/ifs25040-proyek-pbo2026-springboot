@@ -44,7 +44,7 @@ public class JdbcUserRepository implements IUserRepository {
             ps.setString(6, user.getPhotoPath());
             return ps;
         }, keyHolder);
-        Number key = (Number) keyHolder.getKeys().get("id");
+        Number key = GeneratedKeySupport.requiredId(keyHolder, "user");
         user.setId(key.intValue());
         return user;
     }

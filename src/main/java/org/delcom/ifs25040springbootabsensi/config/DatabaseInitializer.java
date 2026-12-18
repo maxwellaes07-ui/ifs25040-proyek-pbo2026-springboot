@@ -3,6 +3,8 @@ package org.delcom.ifs25040springbootabsensi.config;
 import org.springframework.jdbc.core.JdbcTemplate;
 
 public class DatabaseInitializer {
+    private DatabaseInitializer() {}
+
     public static void initSchema(JdbcTemplate jdbcTemplate) {
         jdbcTemplate.execute("""
             CREATE TABLE IF NOT EXISTS users (

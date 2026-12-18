@@ -13,6 +13,7 @@ import java.io.IOException;
 @Component
 public class StaticAssetResponseFilter extends OncePerRequestFilter {
     private static final String IMMUTABLE_CACHE_CONTROL = "public, max-age=31536000, immutable";
+    private static final String CACHE_CONTROL_HEADER = "Cache-Control";
 
     @Override
     protected void doFilterInternal(HttpServletRequest request, HttpServletResponse response,
@@ -22,14 +23,14 @@ public class StaticAssetResponseFilter extends OncePerRequestFilter {
             response.setStatus(HttpServletResponse.SC_OK);
             response.setContentType("text/plain");
             response.setCharacterEncoding("UTF-8");
-            response.setHeader("Cache-Control", "public, max-age=3600");
+            response.setHeader(CACHE_CONTROL_HEADER, "public, max-age=3600");
             response.getWriter().write("User-agent: *\nDisallow: /\n");
             return;
         }
 
         if (requestUri.contains("/VAADIN/build/")) {
             HttpServletResponse cacheResponse = new ImmutableCacheControlResponse(response);
-            cacheResponse.setHeader("Cache-Control", IMMUTABLE_CACHE_CONTROL);
+            cacheResponse.setHeader(CACHE_CONTROL_HEADER, IMMUTABLE_CACHE_CONTROL);
             filterChain.doFilter(request, cacheResponse);
             return;
         }
@@ -44,7 +45,7 @@ public class StaticAssetResponseFilter extends OncePerRequestFilter {
 
         @Override
         public void setHeader(String name, String value) {
-            if ("Cache-Control".equalsIgnoreCase(name)) {
+            if (CACHE_CONTROL_HEADER.equalsIgnoreCase(name)) {
                 super.setHeader(name, IMMUTABLE_CACHE_CONTROL);
                 return;
             }
@@ -53,7 +54,7 @@ public class StaticAssetResponseFilter extends OncePerRequestFilter {
 
         @Override
         public void addHeader(String name, String value) {
-            if ("Cache-Control".equalsIgnoreCase(name)) {
+            if (CACHE_CONTROL_HEADER.equalsIgnoreCase(name)) {
                 super.setHeader(name, IMMUTABLE_CACHE_CONTROL);
                 return;
             }

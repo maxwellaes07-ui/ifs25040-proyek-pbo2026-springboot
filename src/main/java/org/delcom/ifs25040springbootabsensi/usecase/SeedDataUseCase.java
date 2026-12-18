@@ -11,13 +11,15 @@ import java.util.List;
 import java.util.Random;
 
 public class SeedDataUseCase {
+    private static final String DEFAULT_COURSE_NAME = "Pemrograman Berorientasi Objek";
+
     private final AuthUseCase authUseCase;
     private final AbsensiUseCase absensiUseCase;
     private final IUserRepository userRepository;
     private final IClassSessionRepository sessionRepository;
     private final IAttendanceRecordRepository recordRepository;
 
-    public static final String[][] IF25_STUDENTS = {
+    private static final String[][] IF25_STUDENTS = {
             {"11S25001", "11s25001", "Nicolas Hotpitua Ambarita"},
             {"11S25002", "11s25002", "Trifena Sidabalok"},
             {"11S25003", "11s25003", "Alvin Siagian"},
@@ -92,17 +94,28 @@ public class SeedDataUseCase {
                             String rootName,
                             String rootPassword,
                             boolean seedDemoData,
-                            String demoStudentPassword) {
-        authUseCase.seedRootAdmin(rootUsername, rootName, rootPassword);
+                            String demoStudentPassword,
+                            String legacyRootPassword) {
+        authUseCase.seedRootAdmin(rootUsername, rootName, rootPassword, legacyRootPassword);
 
-        if (!seedDemoData) {
-            return;
+        if (seedDemoData) {
+            seedDemoData(demoStudentPassword);
         }
+    }
+
+    private void seedDemoData(String demoStudentPassword) {
         if (demoStudentPassword == null || demoStudentPassword.length() < 16) {
             throw new IllegalArgumentException("Password akun mahasiswa demo wajib memiliki minimal 16 karakter.");
         }
 
-        List<User> students = new ArrayList<>();
+        List<User> students = seedStudents(demoStudentPassword);
+        if (sessionRepository.findAll().isEmpty()) {
+            seedDefaultSessionsAndAttendance(students);
+        }
+    }
+
+    private List<User> seedStudents(String demoStudentPassword) {
+        List<User> students = new ArrayList<>(IF25_STUDENTS.length);
         for (String[] row : IF25_STUDENTS) {
             var existing = userRepository.findByUsername(row[1]);
             if (existing.isPresent()) {
@@ -111,66 +124,73 @@ public class SeedDataUseCase {
                 students.add(authUseCase.register(row[1], row[0], row[2], demoStudentPassword, Role.USER));
             }
         }
+        return students;
+    }
 
-        if (sessionRepository.findAll().isEmpty()) {
-            ClassSession s1 = absensiUseCase.createSession(
-                    "Pemrograman Berorientasi Objek",
-                    "Pertemuan 1: Paradigma OOP & Class-Object",
-                    "Pengenalan konsep enkapsulasi, konstruktor, dan pemodelan objek Java",
-                    LocalDate.now().minusDays(21),
-                    45,
-                    false,
-                    null
-            );
-            ClassSession s2 = absensiUseCase.createSession(
-                    "Pemrograman Berorientasi Objek",
-                    "Pertemuan 2: Inheritance & Polymorphism",
-                    "Pewarisan kelas, method overriding, abstract class, dan interface",
-                    LocalDate.now().minusDays(14),
-                    45,
-                    false,
-                    null
-            );
-            ClassSession s3 = absensiUseCase.createSession(
-                    "Pemrograman Berorientasi Objek",
-                    "Pertemuan 3: Clean Architecture & SOLID",
-                    "Pemisahan layer domain, usecase, adapter, dan framework",
-                    LocalDate.now().minusDays(7),
-                    48,
-                    true,
-                    null
-            );
-            ClassSession s4 = absensiUseCase.createSession(
-                    "Pemrograman Berorientasi Objek",
-                    "Pertemuan 4: JDBC PostgreSQL & Vaadin UI",
-                    "Koneksi database relasional tanpa ORM dan antarmuka web modern",
-                    LocalDate.now(),
-                    50,
-                    true,
-                    null
-            );
+    private void seedDefaultSessionsAndAttendance(List<User> students) {
+        List<ClassSession> sessions = List.of(
+                createSeedSession(
+                        "Pertemuan 1: Paradigma OOP & Class-Object",
+                        "Pengenalan konsep enkapsulasi, konstruktor, dan pemodelan objek Java",
+                        LocalDate.now().minusDays(21), 45, false
+                ),
+                createSeedSession(
+                        "Pertemuan 2: Inheritance & Polymorphism",
+                        "Pewarisan kelas, method overriding, abstract class, dan interface",
+                        LocalDate.now().minusDays(14), 45, false
+                ),
+                createSeedSession(
+                        "Pertemuan 3: Clean Architecture & SOLID",
+                        "Pemisahan layer domain, usecase, adapter, dan framework",
+                        LocalDate.now().minusDays(7), 48, true
+                ),
+                createSeedSession(
+                        "Pertemuan 4: JDBC PostgreSQL & Vaadin UI",
+                        "Koneksi database relasional tanpa ORM dan antarmuka web modern",
+                        LocalDate.now(), 50, true
+                )
+        );
+        seedAttendanceRecords(sessions, students);
+    }
 
-            Random rnd = new Random(2025L);
-            AttendanceStatus[] weighted = {
-                    AttendanceStatus.HADIR, AttendanceStatus.HADIR, AttendanceStatus.HADIR,
-                    AttendanceStatus.HADIR, AttendanceStatus.HADIR, AttendanceStatus.HADIR,
-                    AttendanceStatus.HADIR, AttendanceStatus.IZIN, AttendanceStatus.SAKIT,
-                    AttendanceStatus.ALPA
-            };
-            for (ClassSession session : List.of(s1, s2, s3, s4)) {
-                for (User mhs : students) {
-                    if (recordRepository.findBySessionAndUser(session.getId(), mhs.getId()).isEmpty()) {
-                        AttendanceStatus st = weighted[rnd.nextInt(weighted.length)];
-                        String note = switch (st) {
-                            case HADIR -> "Hadir tepat waktu di kelas";
-                            case IZIN -> "Izin kegiatan kemahasiswaan";
-                            case SAKIT -> "Surat keterangan sakit klinik kampus";
-                            case ALPA -> "Tidak hadir tanpa keterangan";
-                        };
-                        absensiUseCase.submitAttendance(session.getId(), mhs.getId(), st, note, null, true);
-                    }
+    private ClassSession createSeedSession(String meetingTitle, String topic, LocalDate date,
+                                           int targetAttendance, boolean open) {
+        ClassSession draft = new ClassSession();
+        draft.setCourseName(DEFAULT_COURSE_NAME);
+        draft.setMeetingTitle(meetingTitle);
+        draft.setTopic(topic);
+        draft.setSessionDate(date);
+        draft.setTargetAttendance(targetAttendance);
+        draft.setOpen(open);
+        return absensiUseCase.createSession(draft);
+    }
+
+    private void seedAttendanceRecords(List<ClassSession> sessions, List<User> students) {
+        Random rnd = new Random(2025L);
+        AttendanceStatus[] weighted = {
+                AttendanceStatus.HADIR, AttendanceStatus.HADIR, AttendanceStatus.HADIR,
+                AttendanceStatus.HADIR, AttendanceStatus.HADIR, AttendanceStatus.HADIR,
+                AttendanceStatus.HADIR, AttendanceStatus.IZIN, AttendanceStatus.SAKIT,
+                AttendanceStatus.ALPA
+        };
+        for (ClassSession session : sessions) {
+            for (User student : students) {
+                if (recordRepository.findBySessionAndUser(session.getId(), student.getId()).isEmpty()) {
+                    AttendanceStatus status = weighted[rnd.nextInt(weighted.length)];
+                    absensiUseCase.submitAttendance(
+                            session.getId(), student.getId(), status, attendanceNote(status), null, true
+                    );
                 }
             }
         }
+    }
+
+    private String attendanceNote(AttendanceStatus status) {
+        return switch (status) {
+            case HADIR -> "Hadir tepat waktu di kelas";
+            case IZIN -> "Izin kegiatan kemahasiswaan";
+            case SAKIT -> "Surat keterangan sakit klinik kampus";
+            case ALPA -> "Tidak hadir tanpa keterangan";
+        };
     }
 }

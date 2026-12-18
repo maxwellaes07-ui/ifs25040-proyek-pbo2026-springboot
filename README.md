@@ -42,5 +42,6 @@ Atur environment variables berikut pada platform deploy (jangan memakai kredensi
 - `APP_PORT`
 - `DB_HOST`, `DB_PORT`, `DB_NAME`, `DB_USER`, `DB_PASSWORD`
 - `ROOT_USERNAME`, `ROOT_NAME`, `ROOT_PASSWORD`
+- `LEGACY_ROOT_PASSWORD` (opsional; hanya untuk migrasi password admin lama, lalu hapus setelah proses migrasi)
 - `UPLOAD_DIR` (gunakan penyimpanan persisten agar file unggahan tidak hilang saat restart)
 - `OPENAI_ENDPOINT`, `OPENAI_KEY`, `OPENAI_MODEL` (opsional)

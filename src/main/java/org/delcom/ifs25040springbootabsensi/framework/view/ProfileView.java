@@ -11,7 +11,7 @@ import com.vaadin.flow.component.orderedlayout.VerticalLayout;
 import com.vaadin.flow.component.textfield.PasswordField;
 import com.vaadin.flow.component.textfield.TextField;
 import com.vaadin.flow.component.upload.Upload;
-import com.vaadin.flow.component.upload.receivers.MemoryBuffer;
+import com.vaadin.flow.server.streams.UploadHandler;
 import com.vaadin.flow.router.PageTitle;
 import com.vaadin.flow.router.Route;
 import org.delcom.ifs25040springbootabsensi.domain.entity.User;
@@ -19,6 +19,7 @@ import org.delcom.ifs25040springbootabsensi.domain.repository.IFileStorage;
 import org.delcom.ifs25040springbootabsensi.framework.auth.SessionManager;
 import org.delcom.ifs25040springbootabsensi.usecase.AuthUseCase;
 
+import java.io.ByteArrayInputStream;
 import java.util.concurrent.atomic.AtomicReference;
 
 @Route(value = ProfileView.ROUTE_PATH, layout = MainLayout.class)
@@ -54,13 +55,12 @@ public class ProfileView extends VerticalLayout {
         newPassField.setWidthFull();
 
         AtomicReference<String> photoPath = new AtomicReference<>(current.getPhotoPath());
-        MemoryBuffer buffer = new MemoryBuffer();
-        Upload upload = new Upload(buffer);
-        upload.setAcceptedFileTypes("image/jpeg", "image/png", "image/webp");
-        upload.addSucceededListener(ev -> {
-            photoPath.set(fileStorage.store(buffer.getInputStream(), ev.getFileName()));
-            Notification.show("Foto profil siap disimpan!", 2000, Notification.Position.TOP_CENTER);
-        });
+        UI uploadUi = UI.getCurrent();
+        Upload upload = new Upload(UploadHandler.inMemory((metadata, content) -> {
+            photoPath.set(fileStorage.store(new ByteArrayInputStream(content), metadata.fileName()));
+            uploadUi.access(() -> Notification.show("Foto profil siap disimpan!", 2000, Notification.Position.TOP_CENTER));
+        }));
+        upload.setAcceptedMimeTypes("image/jpeg", "image/png", "image/webp");
 
         Button saveBtn = new Button("Simpan Profil", e -> {
             try {
