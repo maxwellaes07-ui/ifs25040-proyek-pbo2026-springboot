@@ -300,14 +300,14 @@ class AuthAndAbsensiUseCaseTest {
         assertThrows(EntityNotFoundException.class, () -> absensiUseCase.submitAttendance(openSession.getId(), 999, AttendanceStatus.HADIR, "", null, false));
         assertThrows(ValidationException.class, () -> absensiUseCase.submitAttendance(openSession.getId(), student.getId(), null, "", null, false));
 
-        AttendanceRecord record = absensiUseCase.submitAttendance(
+        AttendanceRecord submittedRecord = absensiUseCase.submitAttendance(
                 openSession.getId(), student.getId(), AttendanceStatus.HADIR, "Hadir", "/uploads/proof.png", false
         );
-        assertNotNull(record.getId());
+        assertNotNull(submittedRecord.getId());
         AttendanceRecord updated = absensiUseCase.submitAttendance(
                 openSession.getId(), student.getId(), AttendanceStatus.IZIN, null, "", false
         );
-        assertEquals(record.getId(), updated.getId());
+        assertEquals(submittedRecord.getId(), updated.getId());
         assertEquals("/uploads/proof.png", updated.getProofPath());
 
         absensiUseCase.submitAttendance(
@@ -372,13 +372,13 @@ class AuthAndAbsensiUseCaseTest {
         User student = authUseCase.register("11s25040", "11S25040", "Maxwell", "password123", Role.USER);
         ClassSession session = absensiUseCase.createSession(
                 sessionDraft("PBO", "Pertemuan 1", "Clean Architecture", null, 1, true, null));
-        AttendanceRecord record = absensiUseCase.submitAttendance(
+        AttendanceRecord submittedRecord = absensiUseCase.submitAttendance(
                 session.getId(), student.getId(), AttendanceStatus.HADIR, "Hadir", null, false
         );
 
         assertThrows(EntityNotFoundException.class, () -> absensiUseCase.deleteRecord(999));
         assertThrows(EntityNotFoundException.class, () -> absensiUseCase.deleteSession(999));
-        absensiUseCase.deleteRecord(record.getId());
+        absensiUseCase.deleteRecord(submittedRecord.getId());
         assertEquals(0, absensiUseCase.getAllRecords().size());
         absensiUseCase.deleteSession(session.getId());
         assertTrue(absensiUseCase.listSessions(null, null, true).isEmpty());

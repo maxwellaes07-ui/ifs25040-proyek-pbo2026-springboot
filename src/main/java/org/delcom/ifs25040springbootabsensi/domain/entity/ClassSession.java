@@ -14,7 +14,9 @@ public class ClassSession {
     private String bannerPath;
     private LocalDateTime updatedAt;
 
-    public ClassSession() {}
+    public ClassSession() {
+        // Required to create mutable session drafts before their fields are populated.
+    }
 
     public Integer getId() { return id; }
     public void setId(Integer id) { this.id = id; }

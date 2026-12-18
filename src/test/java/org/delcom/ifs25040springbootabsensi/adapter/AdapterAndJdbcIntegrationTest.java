@@ -170,10 +170,19 @@ class AdapterAndJdbcIntegrationTest {
         DotenvLoader.loadIfPresent(tempDir.resolve("missing.env"));
         Path envFile = tempDir.resolve(".env");
         System.setProperty("TEST_PRESET", "keep");
-        Files.writeString(envFile, "\n# comment\nINVALID_LINE\n"
-                + "TEST_CUSTOM_KEY=\"hello_world\"\nTEST_SINGLE='single'\n"
-                + "TEST_UNQUOTED=plain\nTEST_UNCLOSED=\"leading\nTEST_ENDING=trailing\"\n"
-                + "TEST_SINGLE_UNCLOSED='leading\nTEST_EMPTY=\nTEST_PRESET=replace\n");
+        Files.writeString(envFile, """
+
+                # comment
+                INVALID_LINE
+                TEST_CUSTOM_KEY="hello_world"
+                TEST_SINGLE='single'
+                TEST_UNQUOTED=plain
+                TEST_UNCLOSED="leading
+                TEST_ENDING=trailing"
+                TEST_SINGLE_UNCLOSED='leading
+                TEST_EMPTY=
+                TEST_PRESET=replace
+                """);
         DotenvLoader.loadIfPresent(envFile);
         assertEquals("hello_world", System.getProperty("TEST_CUSTOM_KEY"));
         assertEquals("single", System.getProperty("TEST_SINGLE"));
